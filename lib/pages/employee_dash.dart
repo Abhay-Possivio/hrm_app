@@ -21,6 +21,7 @@ import 'package:hrm_app/auth/auth_store.dart';
 import 'package:hrm_app/components/auth/pass_reset.dart';
 import 'package:hrm_app/components/dashboard/live_dash.dart';
 import 'package:hrm_app/services/empportal_service.dart';
+import 'package:hrm_app/services/shift_service.dart' show flexHours;
 import 'package:hrm_app/utils/attendance_format.dart';
 
 // ── Design tokens ───────────────────────────────────────────────────────────
@@ -677,14 +678,18 @@ class _PunchRow extends StatelessWidget {
           ],
           const SizedBox(width: 8),
           Icon(
-            punch.source == 'RFID' ? Icons.credit_card_rounded : Icons.fingerprint_rounded,
+            punch.source == 'RFID'
+                ? Icons.credit_card_rounded
+                : punch.source == 'MOBILE'
+                    ? Icons.smartphone_rounded
+                    : Icons.fingerprint_rounded,
             size: 12,
             color: DashK.gray400,
           ),
           const SizedBox(width: 3),
           Expanded(
             child: Text(
-              punch.deviceName ?? 'Unknown device',
+              punch.deviceName ?? (punch.source == 'MOBILE' ? 'Mobile app' : 'Unknown device'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: _T.caption,
@@ -734,14 +739,31 @@ class _ShiftCard extends StatelessWidget {
               ),
             )
           else ...[
+            if (shift.flexible)
+              Container(
+                margin: const EdgeInsets.only(top: 4, bottom: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: DashK.indigo50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: DashK.indigo200),
+                ),
+                child: Text.rich(
+                  TextSpan(children: [
+                    const TextSpan(text: 'Flexible timetable  ', style: TextStyle(fontWeight: FontWeight.w700)),
+                    TextSpan(text: 'Work ${flexHours(shift.requiredMinutes)} any time between the times below'),
+                  ]),
+                  style: const TextStyle(fontSize: 12, color: DashK.indigo600),
+                ),
+              ),
             for (final (i, row) in <(String, String, Color?)>[
               (
-                'Timing',
+                shift.flexible ? 'Window' : 'Timing',
                 '${fmtRawTime(shift.startTime)} – ${fmtRawTime(shift.endTime)}'
-                    '${mins != null ? '  (${fmtDuration(mins)})' : ''}',
+                    '${mins != null && !shift.flexible ? '  (${fmtDuration(mins)})' : ''}',
                 null,
               ),
-              if (p!.graceMinutes != null) ('Grace', '${p.graceMinutes} min', DashK.emerald600),
+              if (p!.graceMinutes != null && !shift.flexible) ('Grace', '${p.graceMinutes} min', DashK.emerald600),
               if (p.lunchStart != null && p.lunchEnd != null)
                 ('Lunch', '${fmtRawTime(p.lunchStart)} – ${fmtRawTime(p.lunchEnd)}', null),
             ].indexed) ...[

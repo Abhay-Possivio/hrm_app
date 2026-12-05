@@ -1,6 +1,7 @@
 // Port of services/employeeService.ts
 
 import 'package:hrm_app/api/api_client.dart';
+import 'package:hrm_app/services/mobileadmin_service.dart';
 
 int _int(dynamic v) => v is num ? v.round() : int.tryParse('$v') ?? 0;
 int? _intOrNull(dynamic v) => v == null ? null : (v is num ? v.round() : int.tryParse('$v'));
@@ -134,6 +135,7 @@ class AttendanceLog {
     required this.source,
     this.deviceName,
     this.deviceCode,
+    this.mobile,
   });
 
   final int id;
@@ -146,6 +148,9 @@ class AttendanceLog {
   final String? deviceName;
   final String? deviceCode;
 
+  /// Where a mobile-app punch was made (null for device / manual punches).
+  final MobileLogInfo? mobile;
+
   factory AttendanceLog.fromJson(Map<String, dynamic> j) => AttendanceLog(
         id: _int(j['id']),
         employeeName: _str(j['employee_name']),
@@ -156,6 +161,7 @@ class AttendanceLog {
         source: _str(j['source']),
         deviceName: _strOrNull(j['device_name']),
         deviceCode: _strOrNull(j['device_code']),
+        mobile: MobileLogInfo.fromJson(j['mobile']),
       );
 }
 
@@ -176,6 +182,7 @@ class EmployeeService {
     String? profileStatus,
     String? loginStatus,
     Object? branchId,
+    Object? departmentId,
   }) async {
     final res = await api.get('/core/employees/', queryParameters: {
       if (q != null && q.isNotEmpty) 'q': q,
@@ -184,6 +191,7 @@ class EmployeeService {
       if (profileStatus != null) 'profile_status': profileStatus,
       if (loginStatus != null) 'login_status': loginStatus,
       if (branchId != null && '$branchId'.isNotEmpty) 'branch_id': branchId,
+      if (departmentId != null && '$departmentId'.isNotEmpty) 'department_id': departmentId,
     });
     final j = _map(res.data);
     return EmployeePage(

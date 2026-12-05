@@ -3,8 +3,9 @@
 //
 // Included: the feed with its "unread only" filter, paging, mark read / mark
 // all read, the notification detail and the leave request detail.
-// Still to come with the admin screens: sending broadcasts, broadcast history
-// with read receipts, and the HR "Direct Leaves" approval queue.
+// Staff also get (components/alerts/alerts_staff.dart): sending broadcasts
+// (HR / admins and team leads), broadcast history with read receipts, and
+// the HR "Direct approvals" queue for leaves from employees without a team lead.
 //
 // Layout (compact):
 //   Dark header: title · reload · mark all read
@@ -15,7 +16,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import 'package:hrm_app/app/session.dart';
+import 'package:hrm_app/auth/auth_store.dart';
+import 'package:hrm_app/components/alerts/alerts_staff.dart';
 import 'package:hrm_app/services/leave_service.dart';
 import 'package:hrm_app/services/notification_service.dart';
 import 'package:hrm_app/utils/toast.dart';
@@ -211,15 +216,56 @@ class _AlertsPageState extends State<AlertsPage> {
   String? _error;
   int _loadId = 0;
 
+  // Staff tools
+  String _view = 'feed'; // feed | history
+  String _tab = 'all'; // all | system | pending (staff with the approvals queue)
+  List<LeaveRequest> _directLeaves = const [];
+  int _historyCount = 0;
+  int _historyKey = 0;
+
+  Map<String, dynamic> get _user => Provider.of<AuthStore>(context, listen: false).user ?? const <String, dynamic>{};
+  String get _role => '${_user['role'] ?? ''}';
+
+  /// HR / admins and team leads can send announcements (as on the web).
+  bool get _canBroadcast =>
+      _role == 'ADMIN' || _role == 'HR' || _role == 'COMPANY_ADMIN' || _user.isCompanyAdmin || _role == 'TEAM_LEAD';
+
+  /// Staff see the direct approvals queue (team leads approve in Team Leave Requests).
+  bool get _seesDirectLeaves => !_user.isEmployeePortal && _role != 'EMPLOYEE' && _role != 'TEAM_LEAD';
+
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// Pending leaves from employees with no team lead (HR decides directly).
+  Future<void> _loadDirectLeaves() async {
+    try {
+      final all = await leaveService.fetchLeaveRequests(page: 1);
+      if (!mounted) return;
+      setState(() => _directLeaves = [for (final r in all) if (r.status == 'PENDING' && !r.hasTeamLead) r]);
+    } catch (_) {
+      // The feed still works; the queue shows its last state.
+    }
+  }
+
+  Future<void> _compose() async {
+    final first = '${_user['first_name'] ?? ''}'.trim();
+    final sent = await showBroadcastComposer(
+      context,
+      teamLead: _role == 'TEAM_LEAD',
+      senderName: first.isNotEmpty ? first : _user.username,
+    );
+    if (!sent || !mounted) return;
+    setState(() => _historyKey++);
+    _load();
+  }
+
   Future<void> _load() async {
     final id = ++_loadId;
     if (!_loading) setState(() => _busy = true);
+    if (_seesDirectLeaves) _loadDirectLeaves();
     try {
       final res = await notificationService.fetchNotifications(page: _page, unreadOnly: _unreadOnly);
       if (!mounted || id != _loadId) return;
@@ -347,7 +393,8 @@ class _AlertsPageState extends State<AlertsPage> {
                 onAction: _load,
                 child: Text('${_error!} Check your connection and try again.'),
               ),
-            _feedCard(wide: sm),
+            if (_canBroadcast) _staffBar(),
+            ..._content(wide: sm),
           ];
 
           return ListView(
@@ -373,6 +420,68 @@ class _AlertsPageState extends State<AlertsPage> {
         },
       ),
     );
+  }
+
+  /// Feed / Broadcast history switch and the Broadcast button.
+  Widget _staffBar() {
+    final toggle = _Segmented<String>(
+      value: _view,
+      options: [('feed', 'Notifications'), ('history', _historyCount > 0 ? 'Broadcasts ($_historyCount)' : 'Broadcasts')],
+      onChanged: (v) => setState(() => _view = v),
+    );
+    return Row(
+      children: [
+        Expanded(child: toggle),
+        const SizedBox(width: 10),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: _K.emerald600,
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          onPressed: _compose,
+          icon: const Icon(Icons.campaign_outlined, size: 18),
+          label: const Text('Broadcast', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      ],
+    );
+  }
+
+  /// What's below the header: broadcast history, or the feed (plus the
+  /// direct approvals queue for staff, with All / System / Pending tabs).
+  List<Widget> _content({required bool wide}) {
+    if (_view == 'history') {
+      return [
+        BroadcastHistoryView(
+          key: ValueKey('history-$_historyKey'),
+          onCompose: _compose,
+          onCount: (n) {
+            if (mounted && n != _historyCount) setState(() => _historyCount = n);
+          },
+        ),
+      ];
+    }
+    if (!_seesDirectLeaves) return [_feedCard(wide: wide)];
+
+    final queue = DirectLeavesCard(
+      requests: _directLeaves,
+      onView: _openLeave,
+      onChanged: _load,
+    );
+    return [
+      _Segmented<String>(
+        value: _tab,
+        options: [
+          ('all', 'All (${_total + _directLeaves.length})'),
+          ('system', 'System'),
+          ('pending', 'Pending (${_directLeaves.length})'),
+        ],
+        onChanged: (v) => setState(() => _tab = v),
+      ),
+      if (_tab != 'pending') _feedCard(wide: wide),
+      if (_tab != 'system') queue,
+    ];
   }
 
   Widget _feedCard({required bool wide}) {

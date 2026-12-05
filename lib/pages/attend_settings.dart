@@ -1,6 +1,7 @@
 // Port of features/admin/attendance/settings/AttendanceSettingsPage.tsx
 // ("Configuration"): pick the scope (company-wide defaults or one branch),
-// then a settings section.
+// then a settings section. With the mobile punch plan, two more sections:
+// Mobile Punch (company-wide app punching rules) and Work Locations.
 //
 // Wide screens get one side navigation (scope picker + sections) beside the
 // form; phones get the scope picker and section tabs above the form. The
@@ -12,11 +13,13 @@ import 'package:provider/provider.dart';
 import 'package:hrm_app/app/session.dart';
 import 'package:hrm_app/auth/auth_store.dart';
 import 'package:hrm_app/components/settings/attendrule_form.dart';
+import 'package:hrm_app/components/settings/mobile_settings.dart';
 import 'package:hrm_app/components/settings/overtime.dart';
 import 'package:hrm_app/components/settings/scheduled_exceptions.dart';
 import 'package:hrm_app/components/settings/settings_widgets.dart';
 import 'package:hrm_app/components/settings/shift_temp.dart';
 import 'package:hrm_app/components/settings/weeklyschedule_form.dart';
+import 'package:hrm_app/components/settings/work_locations.dart';
 import 'package:hrm_app/services/attendsettings_service.dart';
 import 'package:hrm_app/services/branch_service.dart';
 import 'package:hrm_app/utils/toast.dart';
@@ -40,13 +43,18 @@ enum _Category {
   schedule('Working hours', 'Standard weekly timings', Icons.schedule_rounded),
   exceptions('Date overrides', 'Holidays and specific days', Icons.event_outlined),
   overtime('Overtime', 'Calculation and approval', Icons.bolt_rounded),
-  shifts('Shift templates', 'Reusable shift patterns', Icons.dashboard_outlined);
+  shifts('Shift templates', 'Reusable shift patterns', Icons.dashboard_outlined),
+  mobile('Mobile punch', 'App punching rules (company-wide)', Icons.smartphone_rounded, mobileOnly: true),
+  locations('Work locations', 'Where employees can punch', Icons.place_outlined, mobileOnly: true);
 
-  const _Category(this.label, this.description, this.icon);
+  const _Category(this.label, this.description, this.icon, {this.mobileOnly = false});
 
   final String label;
   final String description;
   final IconData icon;
+
+  /// Shown only when the company's plan includes mobile punch.
+  final bool mobileOnly;
 }
 
 class _T {
@@ -135,6 +143,13 @@ class _AttendanceSettingsPageState extends State<AttendanceSettingsPage> {
       _showExceptionForm = false;
     });
     _load();
+  }
+
+  /// Sections this user can see (mobile ones need the mobile punch plan).
+  List<_Category> get _categories {
+    // listen: false is allowed during build (context.read is not).
+    final mobile = Provider.of<AuthStore>(context, listen: false).user?['mobile_punch_module'] == true;
+    return [for (final c in _Category.values) if (mobile || !c.mobileOnly) c];
   }
 
   void _selectCategory(_Category c) {
@@ -327,7 +342,7 @@ class _AttendanceSettingsPageState extends State<AttendanceSettingsPage> {
         const SizedBox(height: 20),
         const Text('Settings', style: _T.label),
         const SizedBox(height: 6),
-        for (final c in _Category.values)
+        for (final c in _categories)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
             child: _NavTile(category: c, selected: _category == c, onTap: () => _selectCategory(c)),
@@ -341,7 +356,7 @@ class _AttendanceSettingsPageState extends State<AttendanceSettingsPage> {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (final (i, c) in _Category.values.indexed) ...[
+          for (final (i, c) in _categories.indexed) ...[
             if (i > 0) const SizedBox(width: 6),
             _TabChip(icon: c.icon, label: c.label, selected: _category == c, onTap: () => _selectCategory(c)),
           ],
@@ -390,11 +405,19 @@ class _AttendanceSettingsPageState extends State<AttendanceSettingsPage> {
               ),
             ),
             const SizedBox(width: 8),
-            _ScopePill(global: global, name: _scopeName),
+            _ScopePill(
+              global: global || _category == _Category.mobile,
+              name: _category == _Category.mobile ? 'Company-wide' : _scopeName,
+            ),
           ],
         ),
         const SizedBox(height: 16),
 
+        if (_category == _Category.mobile)
+          const MobilePunchSettingsForm()
+        else if (_category == _Category.locations)
+          WorkLocationsList(key: ValueKey('locations-$_branchId'), branchId: _branchId, branches: _branches)
+        else ...[
         if (global) ...[
           const _Banner(
             bg: _K.amber50,
@@ -463,11 +486,14 @@ class _AttendanceSettingsPageState extends State<AttendanceSettingsPage> {
                         key: ValueKey('shifts-$_branchId'),
                         branchId: _branchId,
                       ),
+                    // Shown above, outside this block.
+                    _Category.mobile || _Category.locations => const SizedBox.shrink(),
                   },
                 ],
               ),
             ),
           ),
+        ],
       ],
     );
   }

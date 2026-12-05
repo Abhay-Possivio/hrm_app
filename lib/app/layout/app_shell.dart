@@ -4,11 +4,14 @@
 //                 EmployeePortalTopbar.tsx (employees, team leads)
 //
 // Phones get the menu as a drawer; screens 1024px and wider keep it docked
-// on the left, like the web app.
+// on the left, like the web app. Links sit in groups that open and close
+// (components/layout/NavGroups.tsx); the group holding the current page opens
+// by itself, and open groups are remembered.
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:hrm_app/app/layout/noti_bell.dart';
 import 'package:hrm_app/app/session.dart';
@@ -42,82 +45,166 @@ class NavEntry {
 }
 
 class NavSection {
-  const NavSection(this.label, this.entries);
+  const NavSection(this.label, this.entries, {this.groups = const []});
 
+  /// Small caption above the section.
   final String label;
+
+  /// Links shown directly (e.g. Dashboard).
+  final List<NavEntry> entries;
+
+  /// Groups that open and close. Empty groups are hidden.
+  final List<NavGroup> groups;
+}
+
+class NavGroup {
+  const NavGroup(this.id, this.title, this.icon, this.entries);
+
+  /// Stable id, used to remember whether the group is open.
+  final String id;
+  final String title;
+  final IconData icon;
   final List<NavEntry> entries;
 }
 
 /// Sidebar.tsx, without the superadmin block.
 List<NavSection> adminSections(Map<String, dynamic> user) {
+  final mobile = user['mobile_punch_module'] == true;
   final isCompanyAdmin = user.isCompanyAdmin;
   final isTeamLead = user.isTeamLead;
   final isBranchStaff = !isCompanyAdmin && !isTeamLead;
+  final canDocuments = user.canDocuments;
+  final canPayroll = user.canPayroll;
 
   return [
-    if (isCompanyAdmin || isBranchStaff) ...[
-      NavSection(isCompanyAdmin ? 'Enterprise' : 'Branch', const [
-        NavEntry('Dashboard', Icons.dashboard_outlined, '/'),
-      ]),
-      const NavSection('Workforce', [
-        NavEntry('Employees', Icons.groups_outlined, '/admin/employees'),
-        NavEntry('Attendance', Icons.description_outlined, '/admin/attendance', exact: true),
-        NavEntry('Leave Management', Icons.description_outlined, '/admin/leaves'),
-        NavEntry('Corrections', Icons.edit_outlined, '/admin/corrections'),
-        NavEntry('Overtime Approval', Icons.timer_outlined, '/admin/overtime'),
-        NavEntry('Holidays', Icons.event_available_outlined, '/admin/holidays'),
-        NavEntry('Violations', Icons.gpp_maybe_outlined, '/admin/violations'),
-        NavEntry('Reports', Icons.bar_chart_outlined, '/admin/reports'),
-        NavEntry('Configuration', Icons.settings_outlined, '/admin/attendance/settings'),
-        NavEntry('Hardware Devices', Icons.smartphone_outlined, '/admin/devices'),
-      ]),
-      if (isCompanyAdmin)
-        const NavSection('Organization', [
-          NavEntry('Branches', Icons.place_outlined, '/admin/branches'),
-          NavEntry('Access Control', Icons.verified_user_outlined, '/admin/users'),
-          NavEntry('Audit Trail', Icons.history, '/audit'),
-        ]),
-    ],
+    if (isCompanyAdmin || isBranchStaff)
+      NavSection(
+        isCompanyAdmin ? 'Enterprise' : 'Branch',
+        const [NavEntry('Dashboard', Icons.dashboard_outlined, '/')],
+        groups: [
+          NavGroup('people', 'People', Icons.groups_outlined, [
+            const NavEntry('Employees', Icons.groups_outlined, '/admin/employees'),
+            if (canDocuments) const NavEntry('Documents', Icons.assignment_late_outlined, '/admin/documents'),
+          ]),
+          const NavGroup('time', 'Time & Attendance', Icons.schedule_outlined, [
+            NavEntry('Attendance', Icons.description_outlined, '/admin/attendance', exact: true),
+            NavEntry('Leave Management', Icons.description_outlined, '/admin/leaves'),
+            NavEntry('Corrections', Icons.edit_outlined, '/admin/corrections'),
+            NavEntry('Overtime Approval', Icons.timer_outlined, '/admin/overtime'),
+            NavEntry('Violations', Icons.gpp_maybe_outlined, '/admin/violations'),
+            NavEntry('Holidays', Icons.event_available_outlined, '/admin/holidays'),
+          ]),
+          NavGroup('mobile', 'Mobile Punch', Icons.smartphone_outlined, [
+            if (mobile) ...const [
+              NavEntry('Mobile Punch Setup', Icons.tune_outlined, '/admin/mobile-setup'),
+              NavEntry('Mobile Punches', Icons.where_to_vote_outlined, '/admin/mobile-punches'),
+              NavEntry('Live Tracking', Icons.navigation_outlined, '/admin/tracking'),
+            ],
+          ]),
+          NavGroup('payroll', 'Payroll', Icons.account_balance_wallet_outlined, [
+            if (canPayroll) ...const [
+              NavEntry('Payroll', Icons.account_balance_wallet_outlined, '/admin/payroll', exact: true),
+              NavEntry('Salaries', Icons.payments_outlined, '/admin/payroll/salaries'),
+            ],
+          ]),
+          const NavGroup('setup', 'Reports & Setup', Icons.bar_chart_outlined, [
+            NavEntry('Reports', Icons.bar_chart_outlined, '/admin/reports'),
+            NavEntry('Configuration', Icons.settings_outlined, '/admin/attendance/settings'),
+            NavEntry('Hardware Devices', Icons.smartphone_outlined, '/admin/devices'),
+          ]),
+          NavGroup('organization', 'Organization', Icons.apartment_outlined, [
+            if (isCompanyAdmin) ...const [
+              NavEntry('Branches', Icons.place_outlined, '/admin/branches'),
+              NavEntry('Access Control', Icons.verified_user_outlined, '/admin/users'),
+              NavEntry('Audit Trail', Icons.history, '/audit'),
+            ],
+          ]),
+        ],
+      ),
     if (isTeamLead)
-      const NavSection('Team Management', [
-        NavEntry('Team Dashboard', Icons.dashboard_outlined, '/'),
-        NavEntry('Leave Requests', Icons.description_outlined, '/team/leaves'),
-        NavEntry('Team Attendance', Icons.bar_chart_outlined, '/team/attendance'),
-        NavEntry('Team Corrections', Icons.edit_outlined, '/team/corrections'),
-        NavEntry('Team Overtime', Icons.timer_outlined, '/team/overtime'),
-      ]),
+      const NavSection(
+        'Team Management',
+        [NavEntry('Team Dashboard', Icons.dashboard_outlined, '/')],
+        groups: [
+          NavGroup('team', 'My Team', Icons.groups_outlined, [
+            NavEntry('Leave Requests', Icons.description_outlined, '/team/leaves'),
+            NavEntry('Team Attendance', Icons.bar_chart_outlined, '/team/attendance'),
+            NavEntry('Team Corrections', Icons.edit_outlined, '/team/corrections'),
+            NavEntry('Team Overtime', Icons.timer_outlined, '/team/overtime'),
+          ]),
+        ],
+      ),
   ];
 }
 
 /// EmployeePortalSidebar.tsx
 List<NavSection> portalSections(Map<String, dynamic> user) {
   final isTeamLead = user.isTeamLead;
+  final mobile = user['mobile_punch_module'] == true;
   return [
-    NavSection('Self Service', [
-      NavEntry(
-        isTeamLead ? 'Team Dashboard' : 'My Dashboard',
-        Icons.dashboard_outlined,
-        isTeamLead ? '/team/dashboard' : '/portal',
-        exact: true,
-      ),
-      if (isTeamLead)
-        const NavEntry('My Personal Dashboard', Icons.account_circle_outlined, '/portal/dashboard'),
-      const NavEntry('My Attendance', Icons.calendar_month_outlined, '/portal/attendance'),
-      const NavEntry('Apply for Leave', Icons.assignment_outlined, '/portal/leaves'),
-      const NavEntry('Alerts & Messages', Icons.notifications_none, '/portal/alerts'),
-    ]),
-    const NavSection('Personal', [
-      NavEntry('My Profile', Icons.account_circle_outlined, '/portal/profile'),
-    ]),
-    if (isTeamLead)
-      const NavSection('Team Management', [
-        NavEntry('Team Dashboard', Icons.dashboard_outlined, '/team/dashboard'),
-        NavEntry('Team Attendance', Icons.bar_chart_outlined, '/team/attendance'),
-        NavEntry('Team Leave Requests', Icons.assignment_turned_in_outlined, '/team/leaves'),
-        NavEntry('Team Corrections', Icons.edit_outlined, '/team/corrections'),
-        NavEntry('Team Overtime', Icons.timer_outlined, '/team/overtime'),
-      ]),
+    NavSection(
+      'Self Service',
+      [
+        NavEntry(
+          isTeamLead ? 'Team Dashboard' : 'My Dashboard',
+          Icons.dashboard_outlined,
+          isTeamLead ? '/team/dashboard' : '/portal',
+          exact: true,
+        ),
+        if (isTeamLead) const NavEntry('My Personal Dashboard', Icons.account_circle_outlined, '/portal/dashboard'),
+        // The app's own Clock In / Out screen (not on the web).
+        if (mobile) const NavEntry('Clock In / Out', Icons.fingerprint, '/portal/punch'),
+      ],
+      groups: [
+        const NavGroup('portal-time', 'Attendance & Leave', Icons.calendar_month_outlined, [
+          NavEntry('My Attendance', Icons.calendar_month_outlined, '/portal/attendance'),
+          NavEntry('Apply for Leave', Icons.assignment_outlined, '/portal/leaves'),
+        ]),
+        const NavGroup('portal-pay', 'My Pay', Icons.account_balance_wallet_outlined, [
+          NavEntry('My Salary', Icons.payments_outlined, '/portal/salary'),
+          NavEntry('My Payslips', Icons.account_balance_wallet_outlined, '/portal/payslips'),
+          NavEntry('Leave Salary', Icons.flight_takeoff_rounded, '/portal/leave-salary'),
+        ]),
+        const NavGroup('portal-me', 'Personal', Icons.account_circle_outlined, [
+          NavEntry('My Profile', Icons.account_circle_outlined, '/portal/profile'),
+          NavEntry('My Documents', Icons.description_outlined, '/portal/documents'),
+          NavEntry('Alerts & Messages', Icons.notifications_none, '/portal/alerts'),
+        ]),
+        NavGroup('portal-team', 'Team Management', Icons.groups_outlined, [
+          if (isTeamLead) ...[
+            const NavEntry('Team Attendance', Icons.bar_chart_outlined, '/team/attendance'),
+            const NavEntry('Team Leave Requests', Icons.assignment_turned_in_outlined, '/team/leaves'),
+            const NavEntry('Team Corrections', Icons.edit_outlined, '/team/corrections'),
+            const NavEntry('Team Overtime', Icons.timer_outlined, '/team/overtime'),
+            if (mobile) const NavEntry('Team Mobile Punches', Icons.where_to_vote_outlined, '/team/mobile-punches'),
+          ],
+        ]),
+      ],
+    ),
   ];
+}
+
+/// Which menu groups are open (remembered on the phone, like the web's localStorage).
+class _OpenGroups extends ChangeNotifier {
+  _OpenGroups._() {
+    SharedPreferences.getInstance().then((p) {
+      _open.addAll(p.getStringList(_key) ?? const []);
+      notifyListeners();
+    }).catchError((_) {});
+  }
+
+  static final instance = _OpenGroups._();
+  static const _key = 'sidebar-open-groups';
+  final Set<String> _open = {};
+
+  bool isOpen(String id) => _open.contains(id);
+
+  void set(String id, bool open) {
+    if (open == _open.contains(id)) return;
+    open ? _open.add(id) : _open.remove(id);
+    notifyListeners();
+    SharedPreferences.getInstance().then((p) => p.setStringList(_key, _open.toList())).catchError((_) => true);
+  }
 }
 
 // ── Sidebar styles (indigo console vs. emerald portal) ──────────────────────
@@ -317,6 +404,14 @@ class _SideNav extends StatelessWidget {
                         active: entry.isActive(location),
                         onTap: () => _go(context, entry.path),
                       ),
+                    for (final group in sections[s].groups)
+                      if (group.entries.isNotEmpty)
+                        _NavGroupTile(
+                          style: style,
+                          group: group,
+                          location: location,
+                          onGo: (path) => _go(context, path),
+                        ),
                   ],
                 ],
               ),
@@ -337,6 +432,80 @@ class _SideNav extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A group that opens and closes. The group holding the current page opens by itself.
+class _NavGroupTile extends StatelessWidget {
+  const _NavGroupTile({required this.style, required this.group, required this.location, required this.onGo});
+
+  final _NavStyle style;
+  final NavGroup group;
+  final String location;
+  final ValueChanged<String> onGo;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = _OpenGroups.instance;
+    final hasActive = group.entries.any((e) => e.isActive(location));
+    if (hasActive && !groups.isOpen(group.id)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => groups.set(group.id, true));
+    }
+    return ListenableBuilder(
+      listenable: groups,
+      builder: (context, _) {
+        final open = groups.isOpen(group.id) || hasActive;
+        final titleColor = hasActive && !open ? style.activeFg : const Color(0xFF374151);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Semantics(
+                button: true,
+                expanded: open,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(style.itemRadius),
+                  onTap: () => groups.set(group.id, !open),
+                  child: Padding(
+                    padding: style.itemPadding,
+                    child: Row(
+                      children: [
+                        Icon(group.icon, size: style.iconSize, color: _gray400),
+                        SizedBox(width: style.iconGap),
+                        Expanded(
+                          child: Text(
+                            group.title,
+                            style: TextStyle(fontSize: style.itemFontSize, fontWeight: FontWeight.w700, color: titleColor),
+                          ),
+                        ),
+                        AnimatedRotation(
+                          turns: open ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: const Icon(Icons.expand_more_rounded, size: 18, color: _gray400),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (open)
+              for (final entry in group.entries)
+                Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: _NavTile(
+                    style: style,
+                    icon: entry.icon,
+                    label: entry.label,
+                    active: entry.isActive(location),
+                    onTap: () => onGo(entry.path),
+                  ),
+                ),
+          ],
+        );
+      },
     );
   }
 }

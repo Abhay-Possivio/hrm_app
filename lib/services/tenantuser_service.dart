@@ -19,6 +19,8 @@ class TenantUser {
     required this.isCompanyAdmin,
     required this.isSuspended,
     required this.branches,
+    this.canManagePayroll = false,
+    this.canManagePayrollSettings = false,
   });
 
   final int id;
@@ -29,7 +31,19 @@ class TenantUser {
   final bool isSuspended;
   final List<TenantUserBranch> branches;
 
-  TenantUser copyWith({bool? isSuspended, List<TenantUserBranch>? branches}) => TenantUser(
+  /// HR only: may see salaries and run payroll.
+  final bool canManagePayroll;
+
+  /// HR only: may change pay rules and rates (needs [canManagePayroll]).
+  final bool canManagePayrollSettings;
+
+  TenantUser copyWith({
+    bool? isSuspended,
+    List<TenantUserBranch>? branches,
+    bool? canManagePayroll,
+    bool? canManagePayrollSettings,
+  }) =>
+      TenantUser(
         id: id,
         username: username,
         email: email,
@@ -37,6 +51,8 @@ class TenantUser {
         isCompanyAdmin: isCompanyAdmin,
         isSuspended: isSuspended ?? this.isSuspended,
         branches: branches ?? this.branches,
+        canManagePayroll: canManagePayroll ?? this.canManagePayroll,
+        canManagePayrollSettings: canManagePayrollSettings ?? this.canManagePayrollSettings,
       );
 
   factory TenantUser.fromJson(Map<String, dynamic> j) => TenantUser(
@@ -50,6 +66,8 @@ class TenantUser {
           for (final b in (j['branches'] as List? ?? const []))
             if (b is Map) TenantUserBranch(id: (b['id'] as num).toInt(), name: '${b['name'] ?? ''}'),
         ],
+        canManagePayroll: j['can_manage_payroll'] == true,
+        canManagePayrollSettings: j['can_manage_payroll_settings'] == true,
       );
 }
 
@@ -86,6 +104,17 @@ class TenantUserService {
 
   Future<void> toggleSuspension(int userId) async {
     await api.patch('/accounts/users/$userId/toggle-suspension/');
+  }
+
+  /// Payroll access for an HR user. Returns (payroll, settings) as saved;
+  /// settings access is dropped whenever payroll access is off.
+  Future<(bool, bool)> setPayrollAccess(int userId, {bool? payroll, bool? settings}) async {
+    final res = await api.put('/accounts/users/$userId/payroll-access/', data: {
+      if (payroll != null) 'can_manage_payroll': payroll,
+      if (settings != null) 'can_manage_payroll_settings': settings,
+    });
+    final j = res.data is Map ? res.data as Map : const {};
+    return (j['can_manage_payroll'] == true, j['can_manage_payroll_settings'] == true);
   }
 
   Future<void> assignBranches(int userId, List<int> branchIds) async {

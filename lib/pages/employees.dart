@@ -306,8 +306,8 @@ class _EmployeesPageState extends State<EmployeesPage> {
 
     final bulk = _OutlineAction(
       icon: Icons.edit_note_rounded,
-      label: 'Bulk edit',
-      onTap: () => context.go('/admin/employees/bulk-edit'),
+      label: 'Bulk actions',
+      onTap: () => context.go('/admin/employees/bulk'),
     );
     final sync = _OutlineAction(
       icon: Icons.sync_rounded,
@@ -389,7 +389,7 @@ class _EmployeesPageState extends State<EmployeesPage> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               onSelected: (v) {
                 if (v == 0) {
-                  context.go('/admin/employees/bulk-edit');
+                  context.go('/admin/employees/bulk');
                 } else {
                   _openSync();
                 }
@@ -400,7 +400,7 @@ class _EmployeesPageState extends State<EmployeesPage> {
                   child: Row(children: [
                     Icon(Icons.edit_note_rounded, size: 18, color: _K.indigo500),
                     SizedBox(width: 10),
-                    Text('Bulk edit', style: TextStyle(fontSize: 13)),
+                    Text('Bulk actions', style: TextStyle(fontSize: 13)),
                   ]),
                 ),
                 PopupMenuItem(

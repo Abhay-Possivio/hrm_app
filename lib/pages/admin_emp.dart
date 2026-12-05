@@ -2,8 +2,9 @@
 // (/admin/employees/:employeeId): one employee's profile for HR / admins.
 //
 // Sections: reporting hierarchy (supervisor, team lead status), identity &
-// employment, system access (email / phone / portal login), and two tabs:
-// raw device logs and shift assignments. Plus suspend / restore and delete.
+// employment, system access (email / phone / portal login), and tabs:
+// raw punch logs, shift assignments and, with the mobile punch plan, the
+// employee's Mobile Punch setup. Plus suspend / restore and delete.
 //
 // Layout (compact):
 //   Header: back · avatar · name · code / branch / status chips · Suspend · ⋮ (Delete)
@@ -14,8 +15,15 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import 'package:hrm_app/app/session.dart';
+import 'package:hrm_app/auth/auth_store.dart';
+import 'package:hrm_app/components/documents/emp_documents.dart';
+import 'package:hrm_app/components/employees/empmobile_tab.dart';
 import 'package:hrm_app/components/employees/empshift_form.dart';
+import 'package:hrm_app/components/mobile/mobilesource_badge.dart';
+import 'package:hrm_app/components/payroll/empsalary_tab.dart';
 import 'package:hrm_app/services/branch_service.dart';
 import 'package:hrm_app/services/dept_service.dart';
 import 'package:hrm_app/services/employee_service.dart';
@@ -124,9 +132,12 @@ int? _yearsSince(String? raw) {
 // ── Page ────────────────────────────────────────────────────────────────────
 
 class AdminEmployeePage extends StatefulWidget {
-  const AdminEmployeePage({super.key, required this.employeeId});
+  const AdminEmployeePage({super.key, required this.employeeId, this.initialTab});
 
   final String employeeId;
+
+  /// ?tab=mobile, salary or documents opens that tab.
+  final String? initialTab;
 
   @override
   State<AdminEmployeePage> createState() => _AdminEmployeePageState();
@@ -143,7 +154,8 @@ class _AdminEmployeePageState extends State<AdminEmployeePage> {
   String? _error;
   bool _saving = false;
   bool _togglingStatus = false;
-  bool _historyTab = true;
+  /// 0 = punches, 1 = shift and schedule, 2 = mobile punch, 3 = salary, 4 = documents.
+  late int _tab = switch (widget.initialTab) { 'mobile' => 2, 'salary' => 3, 'documents' => 4, _ => 0 };
   bool _showAllLogs = false;
 
   // Which card is being edited
@@ -1073,16 +1085,33 @@ class _AdminEmployeePageState extends State<AdminEmployeePage> {
   // ── Tabs: logs and shifts ──
 
   Widget _tabsCard(Employee e) {
-    Widget tab(bool value, String label, IconData icon, {int? count}) {
-      final selected = _historyTab == value;
-      return Expanded(
-        child: Semantics(
+    final user = Provider.of<AuthStore>(context, listen: false).user ?? const <String, dynamic>{};
+    final mobileModule = user['mobile_punch_module'] == true;
+    final canPayroll = user.canPayroll;
+    final canDocuments = user.canDocuments;
+    if ((!mobileModule && _tab == 2) || (!canPayroll && _tab == 3) || (!canDocuments && _tab == 4)) _tab = 0;
+    // More than three tabs scroll sideways on a phone.
+    final tabCount = 2 + (mobileModule ? 1 : 0) + (canPayroll ? 1 : 0) + (canDocuments ? 1 : 0);
+    final scrollTabs = tabCount > 3;
+
+    Widget tab(int value, String label, IconData icon, {int? count}) {
+      final selected = _tab == value;
+      final text = Text(
+        label,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: selected ? _K.indigo600 : _K.gray500,
+        ),
+      );
+      final item = Semantics(
           button: true,
           selected: selected,
           child: InkWell(
-            onTap: () => setState(() => _historyTab = value),
+            onTap: () => setState(() => _tab = value),
             child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: EdgeInsets.symmetric(vertical: 12, horizontal: scrollTabs ? 14 : 0),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: selected ? _K.indigo600 : Colors.transparent, width: 2)),
               ),
@@ -1091,17 +1120,7 @@ class _AdminEmployeePageState extends State<AdminEmployeePage> {
                 children: [
                   Icon(icon, size: 16, color: selected ? _K.indigo600 : _K.gray400),
                   const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                        color: selected ? _K.indigo600 : _K.gray500,
-                      ),
-                    ),
-                  ),
+                  if (scrollTabs) text else Flexible(child: text),
                   if (count != null && count > 0) ...[
                     const SizedBox(width: 6),
                     Container(
@@ -1125,8 +1144,8 @@ class _AdminEmployeePageState extends State<AdminEmployeePage> {
               ),
             ),
           ),
-        ),
-      );
+        );
+      return scrollTabs ? item : Expanded(child: item);
     }
 
     return _Surface(
@@ -1135,16 +1154,28 @@ class _AdminEmployeePageState extends State<AdminEmployeePage> {
         children: [
           Container(
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _K.gray100))),
-            child: Row(
-              children: [
-                tab(true, 'Device punches', Icons.fingerprint_rounded, count: _logs.length),
-                tab(false, 'Shift and schedule', Icons.schedule_rounded),
-              ],
-            ),
+            child: Builder(builder: (context) {
+              final tabs = [
+                tab(0, 'Punches', Icons.fingerprint_rounded, count: _logs.length),
+                tab(1, 'Shift and schedule', Icons.schedule_rounded),
+                if (mobileModule) tab(2, 'Mobile punch', Icons.smartphone_rounded),
+                if (canPayroll) tab(3, 'Salary', Icons.payments_outlined),
+                if (canDocuments) tab(4, 'Documents', Icons.description_outlined),
+              ];
+              return scrollTabs
+                  ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: tabs))
+                  : Row(children: tabs);
+            }),
           ),
           Padding(
             padding: const EdgeInsets.all(16),
-            child: _historyTab ? _logsView() : EmployeeShiftForm(employeeId: e.id, onSuccess: _afterShiftChange),
+            child: switch (_tab) {
+              1 => EmployeeShiftForm(employeeId: e.id, onSuccess: _afterShiftChange),
+              2 => EmployeeMobilePunchTab(key: ValueKey('mobile-${e.id}'), employeeId: e.id, employeeName: e.name),
+              3 => EmployeeSalaryTab(key: ValueKey('salary-${e.id}'), employeeId: e.id),
+              4 => EmployeeDocumentsTab(key: ValueKey('documents-${e.id}'), employeeId: e.id),
+              _ => _logsView(),
+            },
           ),
         ],
       ),
@@ -1286,7 +1317,13 @@ class _LogRow extends StatelessWidget {
               spacing: 6,
               runSpacing: 4,
               children: [
-                _Chip(text: log.source, tone: _gray),
+                if (log.source == 'MOBILE')
+                  MobileSourceBadge(
+                    mobile: log.mobile,
+                    title: '${punchLabel(log.punchType, null)} at $time',
+                  )
+                else
+                  _Chip(text: log.source, tone: _gray),
                 if (log.deviceName != null)
                   _Chip(
                     text: '${log.deviceName}${log.deviceCode != null ? ' (${log.deviceCode})' : ''}',

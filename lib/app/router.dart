@@ -18,7 +18,9 @@ import 'package:go_router/go_router.dart';
 import 'package:hrm_app/app/layout/app_shell.dart';
 import 'package:hrm_app/app/session.dart';
 import 'package:hrm_app/auth/auth_store.dart';
+import 'package:hrm_app/components/mobile/mobile_banners.dart';
 import 'package:hrm_app/login.dart';
+import 'package:hrm_app/mobile/mobile_controller.dart';
 import 'package:hrm_app/pages/access_control.dart';
 import 'package:hrm_app/pages/admin_dash.dart';
 import 'package:hrm_app/pages/admin_emp.dart';
@@ -28,7 +30,11 @@ import 'package:hrm_app/pages/attendance.dart';
 import 'package:hrm_app/pages/attend_settings.dart';
 import 'package:hrm_app/pages/audit_trail.dart';
 import 'package:hrm_app/pages/branches.dart';
+import 'package:hrm_app/pages/bulk_actions.dart';
 import 'package:hrm_app/pages/bulk_edit.dart';
+import 'package:hrm_app/pages/bulk_fields.dart';
+import 'package:hrm_app/pages/bulk_salary.dart';
+import 'package:hrm_app/pages/bulk_shifts.dart';
 import 'package:hrm_app/pages/company_admin_dash.dart';
 import 'package:hrm_app/pages/corrections_review.dart';
 import 'package:hrm_app/pages/device_fleet.dart';
@@ -36,12 +42,34 @@ import 'package:hrm_app/pages/device_mapping.dart';
 import 'package:hrm_app/pages/emp_attendance.dart';
 import 'package:hrm_app/pages/employee_dash.dart';
 import 'package:hrm_app/pages/employees.dart';
+import 'package:hrm_app/pages/expiring_docs.dart';
 import 'package:hrm_app/pages/emp_profile.dart';
 import 'package:hrm_app/pages/holiday_calendar.dart';
 import 'package:hrm_app/pages/leave_app.dart';
+import 'package:hrm_app/pages/leave_salary.dart';
+import 'package:hrm_app/pages/legal/legal_page.dart';
+import 'package:hrm_app/pages/live_tracking.dart';
+import 'package:hrm_app/pages/mobile_punch.dart';
+import 'package:hrm_app/pages/mobile_punches.dart';
+import 'package:hrm_app/pages/mobile_setup.dart';
+import 'package:hrm_app/pages/my_documents.dart';
+import 'package:hrm_app/pages/my_payslips.dart';
+import 'package:hrm_app/pages/my_punches.dart';
+import 'package:hrm_app/pages/my_route.dart';
+import 'package:hrm_app/pages/my_salary.dart';
 import 'package:hrm_app/pages/overtime_approval.dart';
 import 'package:hrm_app/pages/pass_reset.dart';
+import 'package:hrm_app/pages/payroll_gratuity.dart';
+import 'package:hrm_app/pages/payroll_loans.dart';
+import 'package:hrm_app/pages/payroll_reports.dart';
+import 'package:hrm_app/pages/payroll_requests.dart';
+import 'package:hrm_app/pages/payroll_run.dart';
+import 'package:hrm_app/pages/payroll_runs.dart';
+import 'package:hrm_app/pages/payroll_salaries.dart';
+import 'package:hrm_app/pages/payroll_settings.dart';
+import 'package:hrm_app/pages/payroll_settlements.dart';
 import 'package:hrm_app/pages/reports.dart';
+import 'package:hrm_app/pages/salary_revisions.dart';
 import 'package:hrm_app/pages/team_attendance.dart';
 import 'package:hrm_app/pages/teamleave_req.dart';
 import 'package:hrm_app/pages/teamlead_dash.dart';
@@ -80,10 +108,27 @@ final _screens = <_Screen>[
   _Screen('/admin/employees', 'Employees', _Area.admin, (s) => const EmployeesPage()),
   _Screen('/admin/employees/bulk-edit', 'Bulk Edit', _Area.admin,
       (s) => BulkEditPage(loginMode: s.uri.queryParameters['mode'] == 'login'),
+      backTo: '/admin/employees/bulk'),
+  _Screen('/admin/employees/bulk', 'Bulk Actions', _Area.admin, (s) => const BulkActionsPage(),
       backTo: '/admin/employees'),
+  _Screen('/admin/employees/bulk/profile', 'Bulk Profile', _Area.admin,
+      (s) => const BulkFieldsPage(key: ValueKey('bulk-profile'), login: false),
+      backTo: '/admin/employees/bulk'),
+  _Screen('/admin/employees/bulk/login', 'Bulk Login Details', _Area.admin,
+      (s) => const BulkFieldsPage(key: ValueKey('bulk-login'), login: true),
+      backTo: '/admin/employees/bulk'),
+  _Screen('/admin/employees/bulk/shifts', 'Bulk Shift Assign', _Area.admin, (s) => const BulkShiftsPage(),
+      backTo: '/admin/employees/bulk'),
+  _Screen('/admin/employees/bulk/salary', 'Bulk Salary', _Area.admin, (s) => const BulkSalaryPage(),
+      backTo: '/admin/employees/bulk'),
   _Screen('/admin/employees/:employeeId', 'Employee', _Area.admin,
-      (s) => AdminEmployeePage(employeeId: s.pathParameters['employeeId']!),
+      (s) => AdminEmployeePage(
+            key: ValueKey('employee-${s.pathParameters['employeeId']}-${s.uri.queryParameters['tab']}'),
+            employeeId: s.pathParameters['employeeId']!,
+            initialTab: s.uri.queryParameters['tab'],
+          ),
       backTo: '/admin/employees'),
+  _Screen('/admin/documents', 'Documents', _Area.admin, (s) => const ExpiringDocumentsPage()),
   _Screen('/admin/attendance', 'Attendance', _Area.admin, (s) => const AttendancePage()),
   _Screen('/admin/attendance/settings', 'Configuration', _Area.admin, (s) => const AttendanceSettingsPage()),
   _Screen('/admin/leaves', 'Leave Management', _Area.admin, (s) => const AdminLeavePage()),
@@ -91,6 +136,42 @@ final _screens = <_Screen>[
   _Screen('/admin/overtime', 'Overtime Approval', _Area.admin, (s) => const OvertimeApprovalPage()),
   _Screen('/admin/holidays', 'Holidays', _Area.admin, (s) => const HolidayCalendarPage()),
   _Screen('/admin/violations', 'Violations', _Area.admin, (s) => const ViolationsPage()),
+  _Screen('/admin/mobile-punches', 'Mobile Punches', _Area.admin,
+      (s) {
+        final employeeId = int.tryParse(s.uri.queryParameters['employee_id'] ?? '');
+        // Keyed so switching between one employee and everyone starts fresh.
+        return MobilePunchesPage(key: ValueKey('mobile-punches-$employeeId'), scope: 'all', employeeId: employeeId);
+      }),
+  _Screen('/admin/mobile-setup', 'Mobile Punch Setup', _Area.admin, (s) => const MobileSetupPage()),
+  _Screen('/admin/tracking', 'Live Tracking', _Area.admin, (s) => const LiveTrackingPage(scope: 'all')),
+  _Screen('/admin/payroll', 'Payroll', _Area.admin, (s) => const PayrollRunsPage()),
+  _Screen('/admin/payroll/runs/:runId', 'Payroll Run', _Area.admin,
+      (s) => PayrollRunPage(
+            key: ValueKey('run-${s.pathParameters['runId']}'),
+            runId: int.tryParse(s.pathParameters['runId'] ?? '') ?? 0,
+          ),
+      backTo: '/admin/payroll'),
+  _Screen('/admin/payroll/salaries', 'Salaries', _Area.admin, (s) => const PayrollSalariesPage()),
+  _Screen('/admin/payroll/revisions', 'Salary Changes', _Area.admin, (s) => const SalaryRevisionsPage(),
+      backTo: '/admin/payroll'),
+  _Screen('/admin/payroll/requests', 'Payroll Requests', _Area.admin, (s) => const PayrollRequestsPage(),
+      backTo: '/admin/payroll'),
+  _Screen('/admin/payroll/settings', 'Payroll Settings', _Area.admin, (s) => const PayrollSettingsPage(),
+      backTo: '/admin/payroll'),
+  _Screen('/admin/payroll/loans', 'Loans & Advances', _Area.admin, (s) => const PayrollLoansPage(),
+      backTo: '/admin/payroll'),
+  _Screen('/admin/payroll/gratuity', 'Gratuity', _Area.admin, (s) => const PayrollGratuityPage(),
+      backTo: '/admin/payroll'),
+  _Screen('/admin/payroll/settlements', 'Final Settlements', _Area.admin, (s) => const PayrollSettlementsPage(),
+      backTo: '/admin/payroll'),
+  _Screen('/admin/payroll/settlements/:settlementId', 'Final Settlement', _Area.admin,
+      (s) => PayrollSettlementPage(
+            key: ValueKey('settlement-${s.pathParameters['settlementId']}'),
+            settlementId: int.tryParse(s.pathParameters['settlementId'] ?? '') ?? 0,
+          ),
+      backTo: '/admin/payroll/settlements'),
+  _Screen('/admin/payroll/reports', 'Payroll Reports', _Area.admin, (s) => const PayrollReportsPage(),
+      backTo: '/admin/payroll'),
   _Screen('/admin/reports', 'Reports', _Area.admin, (s) => const ReportsPage()),
   _Screen('/admin/devices', 'Hardware Devices', _Area.admin, (s) => const DeviceFleetPage()),
   _Screen('/admin/hardware/mappings/:deviceId', 'Device Mapping', _Area.admin,
@@ -107,6 +188,17 @@ final _screens = <_Screen>[
   _Screen('/portal/leaves', 'Apply for Leave', _Area.portal, (s) => const LeaveApplicationPage()),
   _Screen('/portal/alerts', 'Alerts & Messages', _Area.portal, (s) => const AlertsPage()),
   _Screen('/portal/profile', 'My Profile', _Area.portal, (s) => const EmployeeProfilePage()),
+  _Screen('/portal/documents', 'My Documents', _Area.portal, (s) => const MyDocumentsPage()),
+  _Screen('/portal/salary', 'My Salary', _Area.portal, (s) => const MySalaryPage()),
+  _Screen('/portal/payslips', 'My Payslips', _Area.portal, (s) => const MyPayslipsPage()),
+  _Screen('/portal/leave-salary', 'Leave Salary', _Area.portal, (s) => const LeaveSalaryPage()),
+
+  // Mobile punch (employee portal; shown when the company has the module)
+  _Screen('/portal/punch', 'Clock In / Out', _Area.portal, (s) => const MobilePunchPage()),
+  _Screen('/portal/punch/history', 'My Punches', _Area.portal, (s) => const MyPunchesPage(),
+      backTo: '/portal/punch'),
+  _Screen('/portal/punch/route', 'My Route', _Area.portal, (s) => const MyRoutePage(),
+      backTo: '/portal/punch'),
 
   // Team lead (portal layout)
   _Screen('/team/dashboard', 'Team Dashboard', _Area.portal, (s) => _teamLeadDashboard()),
@@ -114,12 +206,17 @@ final _screens = <_Screen>[
   _Screen('/team/leaves', 'Team Leave Requests', _Area.portal, (s) => const TeamLeaveRequestsPage()),
   _Screen('/team/corrections', 'Team Corrections', _Area.portal, (s) => const CorrectionsReviewPage(scope: 'team')),
   _Screen('/team/overtime', 'Team Overtime', _Area.portal, (s) => const OvertimeApprovalPage()),
+  _Screen('/team/mobile-punches', 'Team Mobile Punches', _Area.portal, (s) => const MobilePunchesPage(scope: 'team')),
 ];
 
 // ── Guards (ProtectedRoute.tsx) ─────────────────────────────────────────────
 
 bool _isPublic(String loc) =>
-    loc == '/login' || loc == '/forgot-password' || loc.startsWith('/reset-password/');
+    loc == '/login' ||
+    loc == '/forgot-password' ||
+    loc.startsWith('/reset-password/') ||
+    loc == '/privacy' ||
+    loc == '/terms';
 
 String? _guard(Map<String, dynamic>? user, String loc) {
   if (user == null) return _isPublic(loc) ? null : '/login';
@@ -134,6 +231,8 @@ String? _guard(Map<String, dynamic>? user, String loc) {
 
   if (staffOnly && user.isEmployeePortal) return '/';
   if (companyAdminOnly && !user.isCompanyAdmin) return '/';
+  if (loc.startsWith('/admin/documents') && !user.canDocuments) return '/';
+  if ((loc.startsWith('/admin/payroll') || loc == '/admin/employees/bulk/salary') && !user.canPayroll) return '/';
   if (loc.startsWith('/team') && !user.isTeamLead) return '/';
   return null;
 }
@@ -150,7 +249,9 @@ Widget _inShell(
 }) {
   final location = state.uri.path;
   // Back on the dashboard exits the app; every other page goes to [backTo].
-  final page = _BackTo(target: home ? null : backTo, child: child);
+  // Portal pages also get the mobile punch banners (offline queue, live location).
+  final inner = area == _Area.portal ? MobilePortalFrame(child: child) : child;
+  final page = _BackTo(target: home ? null : backTo, child: inner);
   return area == _Area.admin
       ? AdminShell(location: location, title: title, child: page)
       : PortalShell(location: location, title: title, child: page);
@@ -246,6 +347,11 @@ Widget _home(Map<String, dynamic> user, GoRouterState state) {
 }
 
 GoRouter createRouter(AuthStore store) {
+  // Signing out stops live location and forgets the mobile punch session.
+  store.addListener(() {
+    if (store.user == null && MobileController.instance.started) MobileController.instance.signOut();
+  });
+
   return GoRouter(
     initialLocation: '/',
     refreshListenable: store, // re-check the guards on login and logout
@@ -261,6 +367,16 @@ GoRouter createRouter(AuthStore store) {
         builder: (_, __) => const PasswordResetMaintenancePage(),
       ),
       GoRoute(path: '/unsupported', builder: (_, __) => const UnsupportedPage()),
+
+      // Legal (public, no sign-in needed). Back returns to sign-in (or home).
+      GoRoute(
+        path: '/privacy',
+        builder: (_, __) => const _BackTo(target: '/login', child: PrivacyPolicyPage()),
+      ),
+      GoRoute(
+        path: '/terms',
+        builder: (_, __) => const _BackTo(target: '/login', child: TermsOfServicePage()),
+      ),
 
       // Home: dashboard chosen by role
       GoRoute(

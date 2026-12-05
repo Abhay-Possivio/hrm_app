@@ -66,6 +66,81 @@ class BroadcastResult {
   final String broadcastId;
 }
 
+/// A broadcast this user sent (Alerts › Broadcast history).
+class BroadcastRecord {
+  const BroadcastRecord({
+    required this.broadcastId,
+    required this.title,
+    required this.message,
+    required this.createdAt,
+    required this.senderName,
+    required this.totalRecipients,
+    required this.readCount,
+  });
+
+  final String broadcastId;
+  final String title;
+  final String message;
+  final String createdAt; // ISO
+  final String senderName;
+  final int totalRecipients;
+  final int readCount;
+
+  int get readPercent => totalRecipients > 0 ? (readCount * 100 / totalRecipients).round() : 0;
+
+  factory BroadcastRecord.fromJson(Map<String, dynamic> j) => BroadcastRecord(
+        broadcastId: _str(j['broadcast_id']),
+        title: _str(j['title']),
+        message: _str(j['message']),
+        createdAt: _str(j['created_at']),
+        senderName: _str(j['sender_name']),
+        totalRecipients: _int(j['total_recipients']),
+        readCount: _int(j['read_count']),
+      );
+}
+
+class BroadcastRecipient {
+  const BroadcastRecipient({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.role,
+    required this.department,
+    required this.isRead,
+  });
+
+  final int id;
+  final String name;
+  final String email;
+  final String role;
+  final String department;
+  final bool isRead;
+}
+
+/// One broadcast with its read receipts.
+class BroadcastDetail {
+  const BroadcastDetail({required this.record, required this.recipients});
+
+  final BroadcastRecord record;
+  final List<BroadcastRecipient> recipients;
+
+  factory BroadcastDetail.fromJson(Map<String, dynamic> j) => BroadcastDetail(
+        record: BroadcastRecord.fromJson(j),
+        recipients: [
+          for (final r in (j['recipients'] as List? ?? const []))
+            if (r is Map)
+              BroadcastRecipient(
+                id: _int(r['id']),
+                name: _str(r['recipient_name']),
+                email: _str(r['email']),
+                role: _str(r['role']),
+                department: _str(r['department']),
+                isRead: r['is_read'] == true,
+              ),
+        ],
+      );
+}
+
 /// Ping this after reading notifications so the bell updates its count
 /// (the web app's "refreshNotificationCounts" event).
 class NotificationEvents extends ChangeNotifier {
@@ -112,6 +187,21 @@ class NotificationService {
       count: _int(j['count']),
       broadcastId: _str(j['broadcast_id']),
     );
+  }
+
+  /// Broadcasts this user sent, newest first.
+  Future<List<BroadcastRecord>> fetchBroadcastHistory() async {
+    final res = await api.get('/core/notifications/broadcasts/');
+    return [
+      for (final e in (_map(res.data)['results'] as List? ?? const []))
+        if (e is Map) BroadcastRecord.fromJson(Map<String, dynamic>.from(e)),
+    ];
+  }
+
+  /// One broadcast with who has read it.
+  Future<BroadcastDetail> fetchBroadcastDetail(String broadcastId) async {
+    final res = await api.get('/core/notifications/broadcasts/$broadcastId/');
+    return BroadcastDetail.fromJson(_map(res.data));
   }
 }
 

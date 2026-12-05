@@ -2,14 +2,15 @@
 // /admin/employees/bulk-edit): edit many employees' profile details and login
 // email / phone in one list, 10 per page, each with its own Save buttons.
 //
-// Two modes, as on the web: Standard (profile + login) and Login Setup Only
-// (?mode=login).
+// Reached from Employees › Bulk Actions. Login Setup Only (?mode=login) still
+// works; Bulk Login Details, Bulk Profile and Mobile Punch Setup have their own pages.
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:hrm_app/components/employees/bulk_excel_bar.dart';
 import 'package:hrm_app/components/ui/pagination_bar.dart';
 import 'package:hrm_app/services/branch_service.dart';
 import 'package:hrm_app/services/dept_service.dart';
@@ -254,6 +255,7 @@ class _BulkEditPageState extends State<BulkEditPage> {
   @override
   Widget build(BuildContext context) {
     final login = widget.loginMode;
+    final standard = !login;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -266,13 +268,13 @@ class _BulkEditPageState extends State<BulkEditPage> {
           final title = Row(
             children: [
               IconButton(
-                tooltip: 'Back to employees',
+                tooltip: 'Back to bulk actions',
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.white,
                   side: const BorderSide(color: _K.gray200),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                onPressed: () => context.go('/admin/employees'),
+                onPressed: () => context.go('/admin/employees/bulk'),
                 icon: const Icon(Icons.arrow_back, color: _K.gray600),
               ),
               const SizedBox(width: 12),
@@ -294,28 +296,13 @@ class _BulkEditPageState extends State<BulkEditPage> {
               ),
             ],
           );
-          final modeButton = FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: login ? _K.gray900 : _K.indigo600,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: () => context.go(login ? '/admin/employees/bulk-edit' : '/admin/employees/bulk-edit?mode=login'),
-            icon: Icon(login ? Icons.person_outline : Icons.lock_outline, size: 16),
-            label: Text(login ? 'Standard Bulk Edit' : 'Login Setup Only', style: const TextStyle(fontWeight: FontWeight.w600)),
-          );
-
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.all(sm ? 24 : 16),
             children: [
-              if (md)
-                Row(children: [Expanded(child: title), const SizedBox(width: 16), modeButton])
-              else ...[
-                title,
-                const SizedBox(height: 12),
-                Align(alignment: Alignment.centerLeft, child: modeButton),
-              ],
+              title,
+              const SizedBox(height: 16),
+              BulkExcelBar(kind: 'edit', onDone: _load),
               const SizedBox(height: 20),
 
               // Filters
@@ -351,7 +338,7 @@ class _BulkEditPageState extends State<BulkEditPage> {
                           options: [('', 'All Branches'), for (final b in _branches) ('${b.id}', b.name)],
                           onChanged: (v) => _filter(() => _branch = v),
                         ),
-                        if (!login)
+                        if (standard)
                           _Select(
                             value: _profile,
                             options: const [('all', 'All Profiles'), ('incomplete', 'Incomplete'), ('complete', 'Complete')],

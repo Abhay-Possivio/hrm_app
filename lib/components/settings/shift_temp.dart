@@ -227,6 +227,21 @@ class _TemplateCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              if (template.isFlexible) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: _C.indigo50,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: const Color(0xFFC7D2FE)),
+                  ),
+                  child: Text(
+                    'FLEXIBLE ${flexHours(template.flexRequiredMinutes).toUpperCase()}',
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: _C.indigo600),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: Text(template.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _C.gray900)),
               ),
@@ -306,6 +321,8 @@ class _ShiftTemplateFormState extends State<ShiftTemplateForm> {
     // pre-fills Monday's times, leaving Tue–Fri "working" with no times.)
     final data = <String, dynamic>{
       'name': '',
+      'is_flexible': false,
+      'flex_required_minutes': 480,
       for (final (key, _, _) in _days) ...{
         '${key}_working': key != 'sat' && key != 'sun',
         '${key}_start': (key != 'sat' && key != 'sun') ? '09:00' : null,
@@ -323,10 +340,27 @@ class _ShiftTemplateFormState extends State<ShiftTemplateForm> {
   @override
   void dispose() {
     _name.dispose();
+    _hours.dispose();
     super.dispose();
   }
 
   bool _working(String key) => _data['${key}_working'] != false;
+
+  bool get _flexible => _data['is_flexible'] == true;
+
+  late final _hours = TextEditingController(
+    text: _data['flex_required_minutes'] == null ? '' : _fmtHours((_data['flex_required_minutes'] as num) / 60),
+  );
+
+  static String _fmtHours(num h) => h == h.roundToDouble() ? '${h.toInt()}' : '$h';
+
+  /// Minutes between start and end; an end before the start runs overnight.
+  static int? _windowMinutes(String? start, String? end) {
+    if (start == null || end == null || start.length < 5 || end.length < 5) return null;
+    int toMin(String t) => int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+    final diff = toMin(end) - toMin(start);
+    return diff <= 0 ? diff + 1440 : diff;
+  }
 
   void _copyMonday() {
     setState(() {
@@ -342,6 +376,20 @@ class _ShiftTemplateFormState extends State<ShiftTemplateForm> {
     if (_name.text.trim().isEmpty) {
       setState(() => _error = 'Give the shift a name.');
       return;
+    }
+    if (_flexible) {
+      final required = (_data['flex_required_minutes'] as num?)?.round() ?? 0;
+      if (required < 60 || required > 1440) {
+        setState(() => _error = 'Required work hours must be between 1 and 24.');
+        return;
+      }
+      for (final (key, label, _) in _days) {
+        final w = _windowMinutes(_data['${key}_start'] as String?, _data['${key}_end'] as String?);
+        if (_working(key) && w != null && w < required) {
+          setState(() => _error = '$label: the working window is shorter than the required hours.');
+          return;
+        }
+      }
     }
     final ok = await confirmAction(
       context,
@@ -416,14 +464,90 @@ class _ShiftTemplateFormState extends State<ShiftTemplateForm> {
             Text(_error!, style: const TextStyle(fontSize: 13, color: _C.red600)),
           ],
           const SizedBox(height: 20),
+          const Text(
+            'TIMETABLE TYPE',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: _C.gray500),
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, c) {
+              final wide = c.maxWidth >= 520;
+              final cards = [
+                _TypeCard(
+                  icon: Icons.schedule_rounded,
+                  title: 'Fixed timetable',
+                  text: 'Set start and end times. Arriving after the start (plus grace) is late.',
+                  selected: !_flexible,
+                  onTap: () => setState(() => _data['is_flexible'] = false),
+                ),
+                _TypeCard(
+                  icon: Icons.shuffle_rounded,
+                  title: 'Flexible timetable',
+                  text: 'Employees start any time within a window and must complete the required hours. No late marks.',
+                  selected: _flexible,
+                  onTap: () => setState(() => _data['is_flexible'] = true),
+                ),
+              ];
+              return wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [Expanded(child: cards[0]), const SizedBox(width: 10), Expanded(child: cards[1])],
+                    )
+                  : Column(children: [cards[0], const SizedBox(height: 8), cards[1]]);
+            },
+          ),
+          if (_flexible) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _C.indigo50.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFC7D2FE)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Required work hours per day',
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: _C.gray900)),
+                      ),
+                      SizedBox(
+                        width: 90,
+                        child: TextField(
+                          controller: _hours,
+                          textAlign: TextAlign.center,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: settingsInputDecoration(suffix: 'h'),
+                          onChanged: (v) {
+                            final h = double.tryParse(v.trim());
+                            setState(() => _data['flex_required_minutes'] = h == null ? null : (h * 60).round());
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Hours worked below this show as short time (early out); hours above it count as overtime. '
+                    'Lunch is deducted as set in Attendance Rules.',
+                    style: TextStyle(fontSize: 12, height: 1.4, color: _C.gray600),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
           const Divider(height: 1, color: _C.gray100),
           const SizedBox(height: 16),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'WEEKLY SCHEDULE',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: _C.gray400),
+                  _flexible ? 'WORKING WINDOW (EARLIEST START – LATEST FINISH)' : 'WEEKLY SCHEDULE',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: _C.gray400),
                 ),
               ),
               TextButton.icon(
@@ -477,6 +601,53 @@ class _ShiftTemplateFormState extends State<ShiftTemplateForm> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TypeCard extends StatelessWidget {
+  const _TypeCard({required this.icon, required this.title, required this.text, required this.selected, required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String text;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: selected ? _C.indigo500 : _C.gray200, width: selected ? 1.5 : 1),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? _C.indigo50 : Colors.white,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 17, color: selected ? _C.indigo600 : _C.gray500),
+                    const SizedBox(width: 6),
+                    Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _C.gray900)),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(text, style: const TextStyle(fontSize: 12, height: 1.4, color: _C.gray500)),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

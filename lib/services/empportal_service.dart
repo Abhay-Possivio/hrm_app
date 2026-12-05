@@ -18,9 +18,15 @@ class EmployeeShiftInfo {
     required this.startTime,
     required this.endTime,
     required this.workingDays,
+    this.flexible = false,
+    this.requiredMinutes,
   });
 
   final String name;
+
+  /// Flexible timetable: start / end is the window, [requiredMinutes] the day's work target.
+  final bool flexible;
+  final int? requiredMinutes;
   final bool isWorkingToday;
   final String? startTime; // "HH:MM:SS"
   final String? endTime;
@@ -32,6 +38,8 @@ class EmployeeShiftInfo {
         startTime: _strOrNull(j['start_time']),
         endTime: _strOrNull(j['end_time']),
         workingDays: [for (final d in (j['working_days'] as List? ?? const [])) '$d'],
+        flexible: _bool(j['flexible']),
+        requiredMinutes: j['required_minutes'] is num ? (j['required_minutes'] as num).round() : null,
       );
 }
 

@@ -17,6 +17,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:hrm_app/components/mobile/mobilesource_badge.dart';
 import 'package:hrm_app/components/ui/pagination_bar.dart';
 import 'package:hrm_app/services/attendadmin_service.dart';
 import 'package:hrm_app/utils/attendance_format.dart';
@@ -1155,6 +1156,11 @@ class _FeedRow extends StatelessWidget {
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.25, color: _K.gray900),
                 ),
                 Text(details, maxLines: 1, overflow: TextOverflow.ellipsis, style: _T.caption),
+                if (log.source == 'MOBILE')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: MobileSourceBadge(mobile: log.mobile),
+                  ),
               ],
             ),
           ),
@@ -1605,18 +1611,21 @@ class _PunchRow extends StatelessWidget {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          source == 'RFID' ? Icons.credit_card_rounded : Icons.fingerprint_rounded,
-                          size: 12,
-                          color: _K.gray400,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(_sentenceCase(source), style: const TextStyle(fontSize: 11, color: _K.gray500)),
-                      ],
-                    ),
+                    if (source == 'MOBILE')
+                      MobileSourceBadge(mobile: log.mobile, title: '$label at ${fmtWallTime(log.timestamp)}')
+                    else
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            source == 'RFID' ? Icons.credit_card_rounded : Icons.fingerprint_rounded,
+                            size: 12,
+                            color: _K.gray400,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(_sentenceCase(source), style: const TextStyle(fontSize: 11, color: _K.gray500)),
+                        ],
+                      ),
                     if (log.deviceName != null)
                       Row(
                         mainAxisSize: MainAxisSize.min,

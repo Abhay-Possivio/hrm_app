@@ -2,6 +2,7 @@
 // plus the attendance summaries call from AttendancePage.tsx.
 
 import 'package:hrm_app/api/api_client.dart';
+import 'package:hrm_app/services/mobileadmin_service.dart';
 
 int _int(dynamic v) => v is num ? v.round() : int.tryParse('$v') ?? 0;
 int? _intOrNull(dynamic v) => v == null ? null : (v is num ? v.round() : int.tryParse('$v'));
@@ -145,6 +146,7 @@ class PunchLog {
     this.ignoreReason,
     this.source,
     this.isManual = false,
+    this.mobile,
   });
 
   final int id;
@@ -167,6 +169,9 @@ class PunchLog {
   final String? source;
   final bool isManual;
 
+  /// Where a mobile-app punch was made (null for device / manual punches).
+  final MobileLogInfo? mobile;
+
   factory PunchLog.fromJson(Map<String, dynamic> j) => PunchLog(
         id: _int(j['id']),
         employeeName: _str(j['employee_name']),
@@ -181,6 +186,7 @@ class PunchLog {
         ignoreReason: _strOrNull(j['ignore_reason']),
         source: _strOrNull(j['source']),
         isManual: _bool(j['is_manual']),
+        mobile: MobileLogInfo.fromJson(j['mobile']),
       );
 }
 

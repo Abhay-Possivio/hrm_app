@@ -51,6 +51,12 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+<string>We check you're at your work location when you clock in or out, and share your location while you're clocked in if your employer turns on live location.</string>
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+<string>Your location is shared only while you're clocked in, and stops when you clock out.</string>
+<key>UIBackgroundModes</key>
+<array><string>location</string></array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
