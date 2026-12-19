@@ -76,5 +76,17 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+<string>Btrillions HRM uses the camera so you can take a profile photo, mark attendance with a selfie, and photograph documents such as receipts or ID proofs.</string>
+
+<key>NSPhotoLibraryUsageDescription</key>
+<string>Btrillions HRM needs access to your photos so you can choose a profile picture and attach documents, receipts or certificates to your requests.</string>
+
+<!-- Optional, but these often cause the next rejection, so it's worth adding them now -->
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>Btrillions HRM saves downloaded payslips and documents to your photo library.</string>
+
+<key>NSMicrophoneUsageDescription</key>
+<string>Btrillions HRM uses the microphone when you record a video with the camera.</string>
 </dict>
 </plist>
