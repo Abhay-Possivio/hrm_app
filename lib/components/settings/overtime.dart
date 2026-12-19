@@ -72,10 +72,74 @@ class _OvertimeSettingsFormState extends State<OvertimeSettingsForm> {
     }
   }
 
+  /// AFTER_WAIT: how long after the shift end overtime starts, and whether the wait is paid once it does.
+  Widget _waitBox() {
+    final wait = _int('ot_start_after_minutes', 60);
+    final window = _int('ot_window_minutes', 300);
+    final payWait = _bool('ot_pay_waiting_time');
+    String at(int m) => '${(17 + m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0x66EEF2FF),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE0E7FF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NumberSetting(
+            label: 'OVERTIME STARTS AFTER (MINUTES PAST SHIFT END)',
+            value: wait,
+            onChanged: (v) => _set('ot_start_after_minutes', v < 0 ? 0 : (v > 480 ? 480 : v)),
+          ),
+          CheckboxListTile(
+            value: payWait,
+            onChanged: (v) => _set('ot_pay_waiting_time', v ?? false),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            activeColor: _C.indigo500,
+            title: const Text('Once overtime starts, also count the waiting time',
+                style: TextStyle(fontSize: 14, color: _C.gray700)),
+            subtitle: const Text('Off: only the time after the wait is overtime.',
+                style: TextStyle(fontSize: 11, color: _C.gray500)),
+          ),
+          Text.rich(
+            TextSpan(
+              text: 'Example, shift ends 17:00, employee leaves ${at(wait + 90)}: ',
+              style: const TextStyle(fontSize: 11, color: _C.gray600),
+              children: [
+                TextSpan(
+                  text: '${payWait ? wait + 90 : 90} minutes',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(
+                  text: ' overtime${payWait ? ' (counted from 17:00)' : ' (counted from ${at(wait)})'}. '
+                      'Leaving before ${at(wait)}: no overtime.',
+                ),
+              ],
+            ),
+          ),
+          if (wait >= window)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'The waiting time must be shorter than the overtime window below ($window min), '
+                'or no overtime can be recorded.',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFDC2626)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = _bool('allow_overtime_compensation');
-    final dailyTotal = (_data['ot_calculation_method'] ?? 'AFTER_SHIFT') == 'DAILY_TOTAL';
+    final method = '${_data['ot_calculation_method'] ?? 'AFTER_SHIFT'}';
+    final dailyTotal = method == 'DAILY_TOTAL';
+    final afterWait = method == 'AFTER_WAIT';
     final needsApproval = _bool('ot_requires_approval');
 
     return SettingsCard(
@@ -103,11 +167,15 @@ class _OvertimeSettingsFormState extends State<OvertimeSettingsForm> {
                   children: [
                     const _CapsLabel('Calculation Method'),
                     DropdownButtonFormField<String>(
-                      value: dailyTotal ? 'DAILY_TOTAL' : 'AFTER_SHIFT',
+                      value: dailyTotal || afterWait ? method : 'AFTER_SHIFT',
                       isExpanded: true,
                       decoration: settingsInputDecoration(),
                       items: const [
                         DropdownMenuItem(value: 'AFTER_SHIFT', child: Text('After Shift Hours', style: TextStyle(fontSize: 14))),
+                        DropdownMenuItem(
+                          value: 'AFTER_WAIT',
+                          child: Text('After a waiting time past shift end', style: TextStyle(fontSize: 14)),
+                        ),
                         DropdownMenuItem(value: 'DAILY_TOTAL', child: Text('Total Daily Minutes', style: TextStyle(fontSize: 14))),
                       ],
                       onChanged: (v) => _set('ot_calculation_method', v ?? 'AFTER_SHIFT'),
@@ -125,7 +193,10 @@ class _OvertimeSettingsFormState extends State<OvertimeSettingsForm> {
                           child: Text(
                             dailyTotal
                                 ? 'Counts all work minutes today; OT starts after a threshold.'
-                                : 'Counts time specifically before start or after end of shift.',
+                                : afterWait
+                                    ? 'Overtime starts only after a waiting time past the shift end, e.g. 60 minutes: '
+                                        'a 17:00 shift earns overtime from 18:00.'
+                                    : 'Counts time specifically before start or after end of shift.',
                             style: const TextStyle(fontSize: 11, color: _C.gray600),
                           ),
                         ),
@@ -144,6 +215,10 @@ class _OvertimeSettingsFormState extends State<OvertimeSettingsForm> {
                 ),
               ],
             ),
+            if (afterWait) ...[
+              const SizedBox(height: 16),
+              _waitBox(),
+            ],
             if (!dailyTotal)
               CheckboxListTile(
                 value: _bool('ot_include_early_in'),

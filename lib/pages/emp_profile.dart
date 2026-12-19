@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:hrm_app/auth/auth_service.dart';
-import 'package:hrm_app/components/auth/pass_reset.dart';
+import 'package:hrm_app/components/auth/change_password.dart';
 import 'package:hrm_app/services/empportal_service.dart';
 import 'package:hrm_app/utils/attendance_format.dart';
 import 'package:hrm_app/utils/toast.dart';
@@ -138,11 +138,11 @@ class _EmployeeProfilePageState extends State<EmployeeProfilePage> {
     _load();
   }
 
-  void _changePassword() => showPasswordResetDialog(
-        context,
-        intro: 'To update your password, we will send a secure recovery link to your registered email address:',
-        noEmailError: 'No registered email address found for your account.',
-      );
+  /// In-app change (current + new password); password reset by email is off.
+  Future<void> _changePassword() async {
+    final changed = await showChangePasswordSheet(context, temporary: _mustChangePassword, color: _K.emerald600);
+    if (changed && mounted) setState(() => _mustChangePassword = false);
+  }
 
   Future<void> _copyId(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
@@ -667,7 +667,8 @@ class _SecurityCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    "We'll email a secure reset link to your registered address.",
+                    'Keep your password private. If you forget it or think someone else knows it, '
+                    'ask your HR team to set a new one for you.',
                     style: TextStyle(fontSize: 12, height: 1.4, color: _K.gray500),
                   ),
                 ],

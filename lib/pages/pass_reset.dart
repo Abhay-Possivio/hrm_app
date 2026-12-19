@@ -38,15 +38,15 @@ class PasswordResetMaintenancePage extends StatelessWidget {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
+                    constraints: const BoxConstraints(maxWidth: 380),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(28),
+                          padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
+                            borderRadius: BorderRadius.circular(18),
                             // ring-1 ring-[#4E2F68]/10
                             border: Border.all(color: _brandDeep.withValues(alpha: 0.1)),
                             // shadow-[0_24px_60px_-24px_rgba(78,47,104,0.45)]
@@ -61,39 +61,39 @@ class PasswordResetMaintenancePage extends StatelessWidget {
                           ),
                           child: Column(
                             children: [
-                              Image.asset('assets/logoname.png', height: 64, semanticLabel: 'BTrillions'),
-                              const SizedBox(height: 24),
+                              Image.asset('assets/logoname.png', height: 48, semanticLabel: 'BTrillions'),
+                              const SizedBox(height: 18),
                               Container(
-                                width: 48,
-                                height: 48,
+                                width: 40,
+                                height: 40,
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFFFFBEB),
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: const Color(0xFFFDE68A)),
                                 ),
-                                child: const Icon(Icons.build_outlined, color: Color(0xFFD97706)),
+                                child: const Icon(Icons.build_outlined, size: 20, color: Color(0xFFD97706)),
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 12),
                               const Text(
                                 'Under maintenance',
                                 style: TextStyle(
-                                  fontSize: 20,
+                                  fontSize: 17,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: -0.3,
                                   color: Color(0xFF111827),
                                 ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 6),
                               const Text(
                                 'Password reset is temporarily unavailable while we upgrade it. '
                                 'Please contact your HR team or administrator to reset your password.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 14, height: 1.6, color: Color(0xFF6B7280)),
+                                style: TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF6B7280)),
                               ),
-                              const SizedBox(height: 32),
+                              const SizedBox(height: 20),
                               SizedBox(
                                 width: double.infinity,
-                                height: 44,
+                                height: 40,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(12),
@@ -114,7 +114,7 @@ class PasswordResetMaintenancePage extends StatelessWidget {
                                           Text(
                                             'Back to sign in',
                                             style: TextStyle(
-                                              fontSize: 14,
+                                              fontSize: 13.5,
                                               fontWeight: FontWeight.w600,
                                               color: Colors.white,
                                             ),
@@ -128,7 +128,7 @@ class PasswordResetMaintenancePage extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 16),
                         Wrap(
                           alignment: WrapAlignment.center,
                           crossAxisAlignment: WrapCrossAlignment.center,

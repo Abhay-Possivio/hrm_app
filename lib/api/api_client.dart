@@ -14,8 +14,8 @@ const baseUrl = String.fromEnvironment(
 /// then sends the user to /login.
 void Function()? onSessionExpired;
 
-/// Endpoints where a 401 means "wrong credentials", not "access expired".
-const _noRefreshPaths = {'/accounts/token/', '/accounts/token/refresh/'};
+/// Sign-in, refresh and sign-out (/accounts/token/...): a 401 there means "wrong credentials" or
+/// "already signed out", not "access expired", so they are never refreshed and retried.
 
 final api = _createApi();
 
@@ -65,7 +65,7 @@ Dio _createApi() {
       final request = error.requestOptions;
 
       if (error.response?.statusCode != 401 ||
-          _noRefreshPaths.contains(request.path)) {
+          request.path.startsWith('/accounts/token/')) {
         return handler.next(error);
       }
 

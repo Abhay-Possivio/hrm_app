@@ -98,31 +98,31 @@ class _LegalPageState extends State<LegalPage> {
   }
 
   List<Widget> _blocks(List<LegalBlock> blocks) {
-    const body = TextStyle(fontSize: 14.5, height: 1.6, color: _gray700);
+    const body = TextStyle(fontSize: 13.5, height: 1.55, color: _gray700);
     return [
       for (final b in blocks)
         switch (b.kind) {
           LegalBlockKind.heading => Padding(
-              padding: const EdgeInsets.only(top: 14, bottom: 6),
-              child: _rich(b.spans, const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: _gray900)),
+              padding: const EdgeInsets.only(top: 10, bottom: 4),
+              child: _rich(b.spans, const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: _gray900)),
             ),
           LegalBlockKind.paragraph => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 9),
               child: _rich(b.spans, body),
             ),
           LegalBlockKind.list => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 9),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final item in b.items)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Padding(
-                            padding: EdgeInsets.only(top: 9, left: 4, right: 10),
+                            padding: EdgeInsets.only(top: 8, left: 4, right: 9),
                             child: CircleAvatar(radius: 2.5, backgroundColor: _gray500),
                           ),
                           Expanded(child: _rich(item, body)),
@@ -166,10 +166,10 @@ class _LegalPageState extends State<LegalPage> {
                   color: Colors.white,
                   border: Border(bottom: BorderSide(color: _gray200)),
                 ),
-                padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
                 child: Row(
                   children: [
-                    Image.asset('assets/logoname.png', height: 28, semanticLabel: Legal.brand),
+                    Image.asset('assets/logoname.png', height: 24, semanticLabel: Legal.brand),
                     const Spacer(),
                     navLink('Privacy', '/privacy', current: isPrivacy),
                     navLink('Terms', '/terms', current: !isPrivacy),
@@ -192,15 +192,15 @@ class _LegalPageState extends State<LegalPage> {
               // Document
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 20),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 760),
                       child: Container(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: _brandDeep.withValues(alpha: 0.08)),
                         ),
                         child: Column(
@@ -209,26 +209,26 @@ class _LegalPageState extends State<LegalPage> {
                             Semantics(
                               header: true,
                               child: Text(doc.title,
-                                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: _gray900)),
+                                  style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: _gray900)),
                             ),
-                            const SizedBox(height: 4),
-                            Text('Last updated: ${doc.updated}', style: const TextStyle(fontSize: 13, color: _gray500)),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 2),
+                            Text('Last updated: ${doc.updated}', style: const TextStyle(fontSize: 12, color: _gray500)),
+                            const SizedBox(height: 12),
                             ..._blocks(doc.intro),
 
                             // On this page
                             Container(
-                              margin: const EdgeInsets.only(bottom: 18),
+                              margin: const EdgeInsets.only(bottom: 12),
                               decoration: BoxDecoration(
                                 color: _bg,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               child: Theme(
                                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                                 child: ExpansionTile(
-                                  tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+                                  tilePadding: const EdgeInsets.symmetric(horizontal: 12),
                                   title: const Text('On this page',
-                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _brandDeep)),
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _brandDeep)),
                                   childrenPadding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                                   children: [
                                     for (final (i, s) in doc.sections.indexed)
@@ -236,7 +236,7 @@ class _LegalPageState extends State<LegalPage> {
                                         dense: true,
                                         visualDensity: VisualDensity.compact,
                                         title: Text('${i + 1}. ${s.title}',
-                                            style: const TextStyle(fontSize: 13.5, color: _gray700)),
+                                            style: const TextStyle(fontSize: 12.5, color: _gray700)),
                                         onTap: () => _jumpTo(i),
                                       ),
                                   ],
@@ -247,7 +247,7 @@ class _LegalPageState extends State<LegalPage> {
                             for (final (i, s) in doc.sections.indexed)
                               Padding(
                                 key: _keys[i],
-                                padding: const EdgeInsets.only(top: 8, bottom: 6),
+                                padding: const EdgeInsets.only(top: 6, bottom: 4),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
@@ -255,16 +255,16 @@ class _LegalPageState extends State<LegalPage> {
                                       header: true,
                                       child: Text(
                                         '${i + 1}. ${s.title}',
-                                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _gray900),
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _gray900),
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 6),
                                     ..._blocks(s.blocks),
                                   ],
                                 ),
                               ),
 
-                            const Divider(height: 28, color: _gray100),
+                            const Divider(height: 22, color: _gray100),
                             _rich(
                               [
                                 const LegalSpan('Questions about this document? Contact us at '),
@@ -273,7 +273,7 @@ class _LegalPageState extends State<LegalPage> {
                                 LegalSpan(doc.otherLabel, route: doc.otherRoute),
                                 const LegalSpan('.'),
                               ],
-                              const TextStyle(fontSize: 13.5, height: 1.5, color: _gray500),
+                              const TextStyle(fontSize: 12.5, height: 1.5, color: _gray500),
                             ),
                           ],
                         ),

@@ -5,11 +5,11 @@
 // Wide screens get a table with column headers; on phones violations are
 // compact rows grouped under their day.
 //
-// Compact layout:
-//   Header (one line): icon · title · how-to-fix link · refresh · export
+// Layout (compact):
+//   Header: title · how-to-fix toggle · refresh · export
 //   [how to fix] [load-error banner]
-//   Filters (one row on tablets): period (+ quick ranges) · search
-//   Violations card: title + type chips with counts · table / grouped rows · pagination
+//   Filters: period (+ quick ranges) · search
+//   Violations card: type chips with counts · table / grouped rows · pagination
 
 import 'dart:async';
 
@@ -68,7 +68,8 @@ const _red = _Tone(_K.red50, _K.red100, _K.red600);
 /// Severity colours per type (unknown types are neutral).
 StatusStyle _typeStyle(String type) => switch (type) {
       'MISSING_OUT' => StatusStyle.red,
-      'PUNCH_OUTSIDE_WINDOW' => const StatusStyle(Color(0xFFFFF7ED), Color(0xFFC2410C), Color(0xFFFED7AA)),
+      'PUNCH_OUTSIDE_WINDOW' || 'EARLY_LAST_PUNCH' || 'LATE_FIRST_PUNCH' =>
+        const StatusStyle(Color(0xFFFFF7ED), Color(0xFFC2410C), Color(0xFFFED7AA)),
       'DOUBLE_IN' || 'DOUBLE_OUT' || 'OUT_BEFORE_IN' => StatusStyle.amber,
       'LAST_IN_AS_OUT' || 'MISSED_BREAK_PUNCH' => StatusStyle.sky,
       _ => StatusStyle.gray,
@@ -77,12 +78,13 @@ StatusStyle _typeStyle(String type) => switch (type) {
 class _T {
   static const tabular = [FontFeature.tabularFigures()];
 
-  static const title = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.3, color: _K.gray900);
-  static const subtitle = TextStyle(fontSize: 11.5, height: 1.3, color: _K.gray500);
+  static const title = TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.3, color: _K.gray900);
+  static const subtitle = TextStyle(fontSize: 12, height: 1.3, color: _K.gray500);
+  static const label = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _K.gray500);
   static const columnHead = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _K.gray500);
 }
 
-const _cardRadius = 14.0;
+const _cardRadius = 16.0;
 const _divider = Divider(height: 1, thickness: 1, color: _K.gray100);
 
 DateTime _daysAgo(int n) {
@@ -274,7 +276,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
           final width = constraints.maxWidth;
           final sm = width >= 640;
           final lg = width >= 1024;
-          final gap = sm ? 14.0 : 12.0;
+          final gap = sm ? 20.0 : 16.0;
 
           final sections = <Widget>[
             _header(wide: sm),
@@ -301,7 +303,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.all(sm ? 20 : 12),
+            padding: EdgeInsets.all(sm ? 24 : 16),
             children: [
               Center(
                 child: ConstrainedBox(
@@ -332,16 +334,16 @@ class _ViolationsPageState extends State<ViolationsPage> {
         backgroundColor: _K.indigo600,
         disabledBackgroundColor: _K.indigo200,
         disabledForegroundColor: Colors.white,
-        minimumSize: const Size(0, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
       onPressed: _exporting ? null : _export,
       icon: _exporting
-          ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-          : const Icon(Icons.file_download_outlined, size: 17),
-      label: Text(_exporting ? 'Exporting…' : (wide ? 'Export Excel' : 'Export')),
+          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+          : const Icon(Icons.file_download_outlined, size: 18),
+      label: Text(_exporting ? 'Exporting…' : 'Export Excel'),
     );
 
     final refresh = IconButton(
@@ -349,20 +351,19 @@ class _ViolationsPageState extends State<ViolationsPage> {
       style: IconButton.styleFrom(
         backgroundColor: Colors.white,
         side: const BorderSide(color: _K.gray200),
-        fixedSize: const Size(36, 36),
-        minimumSize: const Size(36, 36),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       onPressed: _loading ? null : _load,
       icon: _loading
-          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
           : const Icon(Icons.refresh_rounded, size: 18, color: _K.gray600),
     );
 
-    return Row(
+    final title = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _IconBox(icon: Icons.gpp_maybe_outlined, tone: _red, size: 36),
-        const SizedBox(width: 10),
+        const _IconBox(icon: Icons.gpp_maybe_outlined, tone: _red, size: 44),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -371,28 +372,21 @@ class _ViolationsPageState extends State<ViolationsPage> {
                 header: true,
                 child: Text(
                   'Violations',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: wide ? 19 : 17,
+                    fontSize: wide ? 22 : 19,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
+                    letterSpacing: -0.3,
                     height: 1.25,
                     color: _K.gray900,
                   ),
                 ),
               ),
-              Row(
+              const SizedBox(height: 3),
+              Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Flexible(
-                    child: Text(
-                      'Punch anomalies by attendance day.',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _T.subtitle,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
+                  const Text('Punch anomalies by attendance day.', style: _T.subtitle),
                   _LinkButton(
                     label: _showHelp ? 'Hide' : 'How to fix one',
                     onTap: () => setState(() => _showHelp = !_showHelp),
@@ -402,10 +396,20 @@ class _ViolationsPageState extends State<ViolationsPage> {
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        refresh,
-        const SizedBox(width: 6),
-        export,
+      ],
+    );
+
+    if (wide) {
+      return Row(
+        children: [Expanded(child: title), const SizedBox(width: 12), refresh, const SizedBox(width: 8), export],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        const SizedBox(height: 12),
+        Row(children: [refresh, const SizedBox(width: 8), Expanded(child: export)]),
       ],
     );
   }
@@ -431,13 +435,13 @@ class _ViolationsPageState extends State<ViolationsPage> {
                   _periodText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, color: _K.gray900, fontFeatures: _T.tabular),
+                  style: const TextStyle(fontSize: 14, color: _K.gray900, fontFeatures: _T.tabular),
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         PopupMenuButton<_Preset>(
           tooltip: 'Quick ranges',
           position: PopupMenuPosition.under,
@@ -463,8 +467,8 @@ class _ViolationsPageState extends State<ViolationsPage> {
               ),
           ],
           child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(10),
@@ -475,7 +479,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
               children: [
                 Text(
                   preset?.label ?? 'Custom',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: _K.gray700),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _K.gray700),
                 ),
                 const SizedBox(width: 2),
                 const Icon(Icons.expand_more_rounded, size: 16, color: _K.gray400),
@@ -492,7 +496,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
         controller: _searchCtrl,
         onChanged: _onSearch,
         textInputAction: TextInputAction.search,
-        style: const TextStyle(fontSize: 13, color: _K.gray900),
+        style: const TextStyle(fontSize: 14, color: _K.gray900),
         decoration: _inputDecoration(
           hint: 'Search employee name or code',
           icon: Icons.search_rounded,
@@ -510,20 +514,21 @@ class _ViolationsPageState extends State<ViolationsPage> {
     );
 
     return _Surface(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(14),
       child: sm
           ? Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Expanded(flex: 5, child: Semantics(label: 'Period', child: range)),
-                const SizedBox(width: 8),
-                Expanded(flex: 4, child: Semantics(label: 'Employee', child: search)),
+                Expanded(flex: 5, child: _LabeledField(label: 'Period', child: range)),
+                const SizedBox(width: 12),
+                Expanded(flex: 4, child: _LabeledField(label: 'Employee', child: search)),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(label: 'Period', child: range),
-                const SizedBox(height: 8),
+                _LabeledField(label: 'Period', child: range),
+                const SizedBox(height: 12),
                 search,
               ],
             ),
@@ -547,10 +552,10 @@ class _ViolationsPageState extends State<ViolationsPage> {
     if (rows.isEmpty) {
       body.add(
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(16),
           child: _loading
               ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
+                  padding: EdgeInsets.symmetric(vertical: 24),
                   child: Text('Loading violations…', textAlign: TextAlign.center, style: _T.subtitle),
                 )
               : filtered
@@ -582,7 +587,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
           final n = rows.where((r) => r.date == day).length;
           body.add(_DayLabel(text: _dayText(v.date), count: n));
         } else {
-          body.add(const Padding(padding: EdgeInsets.only(left: 48), child: _divider));
+          body.add(const Padding(padding: EdgeInsets.only(left: 58), child: _divider));
         }
         body.add(_ViolationRow(violation: v, wide: false, onTap: () => _open(v)));
       }
@@ -595,17 +600,20 @@ class _ViolationsPageState extends State<ViolationsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: _HeaderWithChips(
-              header: _CardHeader(
-                icon: Icons.list_alt_rounded,
-                tone: _red,
-                title: 'Violations',
-                subtitle: _type.isEmpty && _query.isEmpty
-                    ? '$total in $_periodText'
-                    : '$count of $total in $_periodText',
-              ),
-              chips: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _CardHeader(
+                  icon: Icons.list_alt_rounded,
+                  tone: _red,
+                  title: 'Violations',
+                  subtitle: _type.isEmpty && _query.isEmpty
+                      ? '$total in $_periodText'
+                      : '$count of $total in $_periodText',
+                ),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
@@ -619,7 +627,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
                         },
                       ),
                       for (final t in chips) ...[
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 6),
                         _TypeChip(
                           label: t.label,
                           count: t.count,
@@ -641,6 +649,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
                     ],
                   ),
                 ),
+              ],
             ),
           ),
           SizedBox(
@@ -652,7 +661,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
           if (wide && rows.isNotEmpty)
             Container(
               color: _K.gray50,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
               child: _tableRow(
                 date: const Text('Day', style: _T.columnHead),
                 time: const Text('Time', style: _T.columnHead),
@@ -669,7 +678,7 @@ class _ViolationsPageState extends State<ViolationsPage> {
           ),
           if (count > _pageSize)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: const BoxDecoration(border: Border(top: BorderSide(color: _K.gray100))),
               child: PaginationBar(
                 page: _page,
@@ -731,24 +740,24 @@ class _ViolationRow extends StatelessWidget {
     final time = v.occurredAt != null ? fmtWallTime(v.occurredAt) : '—';
 
     final badge = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: style.bg,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: style.border),
       ),
       child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: style.fg)),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: style.fg)),
     );
 
     final avatar = Container(
-      width: 28,
-      height: 28,
+      width: 30,
+      height: 30,
       alignment: Alignment.center,
       decoration: const BoxDecoration(color: _K.gray100, shape: BoxShape.circle),
       child: Text(
         _initials(v.employeeName),
-        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _K.gray600),
+        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _K.gray600),
       ),
     );
 
@@ -756,7 +765,7 @@ class _ViolationRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(v.employeeName, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.3, color: _K.gray900)),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _K.gray900)),
         Text(
           [v.employeeCode, if (v.branchName.isNotEmpty) v.branchName].join(', '),
           maxLines: 1,
@@ -768,25 +777,25 @@ class _ViolationRow extends StatelessWidget {
 
     final row = wide
         ? Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: _tableRow(
               date: Text(_dayText(v.date),
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _K.gray900)),
-              time: Text(time, style: const TextStyle(fontSize: 12.5, color: _K.gray600, fontFeatures: _T.tabular)),
-              employee: Row(children: [avatar, const SizedBox(width: 8), Expanded(child: who)]),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _K.gray900)),
+              time: Text(time, style: const TextStyle(fontSize: 13, color: _K.gray600, fontFeatures: _T.tabular)),
+              employee: Row(children: [avatar, const SizedBox(width: 10), Expanded(child: who)]),
               type: Align(alignment: Alignment.centerLeft, child: badge),
               details: Text(v.description, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, height: 1.35, color: _K.gray600)),
+                  style: const TextStyle(fontSize: 13, height: 1.4, color: _K.gray600)),
               trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: _K.gray300),
             ),
           )
         : Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 avatar,
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -796,21 +805,21 @@ class _ViolationRow extends StatelessWidget {
                         children: [
                           Expanded(child: who),
                           const SizedBox(width: 8),
-                          Text(time, style: const TextStyle(fontSize: 11.5, color: _K.gray500, fontFeatures: _T.tabular)),
+                          Text(time, style: const TextStyle(fontSize: 12, color: _K.gray500, fontFeatures: _T.tabular)),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Align(alignment: Alignment.centerLeft, child: badge),
                       if (v.description.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(v.description, maxLines: 2, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, height: 1.35, color: _K.gray600)),
+                        const SizedBox(height: 4),
+                        Text(v.description, maxLines: 3, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5, height: 1.4, color: _K.gray600)),
                       ],
                     ],
                   ),
                 ),
                 const Padding(
-                  padding: EdgeInsets.only(top: 5, left: 2),
+                  padding: EdgeInsets.only(top: 6, left: 2),
                   child: Icon(Icons.chevron_right_rounded, size: 18, color: _K.gray300),
                 ),
               ],
@@ -839,13 +848,13 @@ class _DayLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: _K.gray50,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _K.gray600)),
+              child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _K.gray600)),
             ),
           ),
           Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _K.gray400, fontFeatures: _T.tabular)),
@@ -892,20 +901,20 @@ class _TypeChip extends StatelessWidget {
           customBorder: shape,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (s != null) ...[
-                  Container(width: 6, height: 6, decoration: BoxDecoration(color: s.fg, shape: BoxShape.circle)),
-                  const SizedBox(width: 5),
+                  Container(width: 7, height: 7, decoration: BoxDecoration(color: s.fg, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
                 ],
-                Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: s == null ? fg : _K.gray700)),
-                const SizedBox(width: 5),
+                Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: s == null ? fg : _K.gray700)),
+                const SizedBox(width: 6),
                 Text(
                   '$count',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: s == null ? (selected ? Colors.white70 : _K.gray400) : fg,
                     fontFeatures: _T.tabular,
@@ -938,13 +947,13 @@ class _PageSkeleton extends StatelessWidget {
                 final sm = c.maxWidth >= 640;
                 return ListView(
                   physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.all(sm ? 20 : 12),
-                  children: [
-                    const _Bone(height: 40),
-                    const SizedBox(height: 14),
-                    _Bone(height: sm ? 60 : 100),
-                    const SizedBox(height: 12),
-                    const _Bone(height: 400),
+                  padding: EdgeInsets.all(sm ? 24 : 16),
+                  children: const [
+                    _Bone(height: 48),
+                    SizedBox(height: 20),
+                    _Bone(height: 80),
+                    SizedBox(height: 16),
+                    _Bone(height: 420),
                   ],
                 );
               },
@@ -979,19 +988,34 @@ InputDecoration _inputDecoration({String? hint, IconData? icon, Widget? suffix})
       );
   return InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(fontSize: 13, color: _K.gray400),
-    prefixIcon: icon == null ? null : Icon(icon, size: 15, color: _K.gray500),
-    prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 20),
+    hintStyle: const TextStyle(fontSize: 14, color: _K.gray400),
+    prefixIcon: icon == null ? null : Icon(icon, size: 16, color: _K.gray500),
+    prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 20),
     suffixIcon: suffix,
     suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 20),
     filled: true,
     fillColor: _K.gray50,
     isDense: true,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     border: border(_K.gray200),
     enabledBorder: border(_K.gray200),
     focusedBorder: border(_K.indigo500, 1.5),
   );
+}
+
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [Text(label, style: _T.label), const SizedBox(height: 6), child],
+    );
+  }
 }
 
 /// White card with a hairline border.
@@ -1030,8 +1054,8 @@ class _CardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _IconBox(icon: icon, tone: tone, size: 28),
-        const SizedBox(width: 8),
+        _IconBox(icon: icon, tone: tone, size: 32),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1040,9 +1064,11 @@ class _CardHeader extends StatelessWidget {
                 header: true,
                 child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _T.title),
               ),
-              if (subtitle != null)
+              if (subtitle != null) ...[
+                const SizedBox(height: 1),
                 Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: _K.gray500, fontFeatures: _T.tabular)),
+                    style: const TextStyle(fontSize: 12, color: _K.gray500, fontFeatures: _T.tabular)),
+              ],
             ],
           ),
         ),
@@ -1073,7 +1099,6 @@ class _IconBox extends StatelessWidget {
   }
 }
 
-/// Single-row empty state: icon, title, message and an optional action.
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
     required this.icon,
@@ -1093,63 +1118,37 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
       decoration: BoxDecoration(
         color: success ? _K.emerald50.withValues(alpha: 0.5) : _K.gray50,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: success ? _K.emerald200 : _K.gray200),
       ),
-      child: Row(
+      child: Column(
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(color: success ? _K.emerald100 : _K.gray100, shape: BoxShape.circle),
-            child: Icon(icon, size: 16, color: success ? _K.emerald600 : _K.gray400),
+            child: Icon(icon, size: 20, color: success ? _K.emerald600 : _K.gray400),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _K.gray700)),
-                if (message != null)
-                  Text(message!, style: const TextStyle(fontSize: 11.5, height: 1.35, color: _K.gray500)),
-              ],
+          const SizedBox(height: 10),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _K.gray700),
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, height: 1.4, color: _K.gray500),
             ),
-          ),
-          if (action != null) ...[const SizedBox(width: 8), action!],
+          ],
+          if (action != null) ...[const SizedBox(height: 8), action!],
         ],
       ),
-    );
-  }
-}
-
-/// Card title with the filter chips: one row when there's room, stacked otherwise.
-class _HeaderWithChips extends StatelessWidget {
-  const _HeaderWithChips({required this.header, required this.chips});
-
-  final Widget header;
-  final Widget chips;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        if (c.maxWidth >= 860) {
-          return Row(
-            children: [
-              SizedBox(width: 260, child: header),
-              const SizedBox(width: 12),
-              Expanded(child: Align(alignment: Alignment.centerRight, child: chips)),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [header, const SizedBox(height: 8), chips],
-        );
-      },
     );
   }
 }
@@ -1175,20 +1174,20 @@ class _Banner extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Container(
-        padding: EdgeInsets.fromLTRB(12, 7, hasAction ? 4 : 12, 7),
+        padding: EdgeInsets.fromLTRB(12, 10, hasAction ? 4 : 12, 10),
         decoration: BoxDecoration(
           color: tone.bg,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: tone.border),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 16, color: tone.fg)),
-            const SizedBox(width: 8),
+            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 18, color: tone.fg)),
+            const SizedBox(width: 10),
             Expanded(
               child: DefaultTextStyle.merge(
-                style: TextStyle(fontSize: 12.5, height: 1.4, color: tone.fg),
+                style: TextStyle(fontSize: 13, height: 1.45, color: tone.fg),
                 child: child,
               ),
             ),

@@ -1,5 +1,10 @@
 // Port of features/admin/employees/bulk/BulkActionsPage.tsx (/admin/employees/bulk):
 // one place for every change made to many employees at once.
+//
+// Compact layout:
+//   Header (one line): ← · icon · Bulk Actions · subtitle
+//   Excel tip (one line)
+//   Actions: one card of rows on phones; two-column tiles on wide screens
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -36,69 +41,169 @@ class BulkActionsPage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final pad = pagePadding(constraints.maxWidth);
-        final inner = constraints.maxWidth - pad * 2;
         final wide = constraints.maxWidth >= 768;
+        final inner = (constraints.maxWidth - pad * 2).clamp(0.0, 1000.0);
+
+        Widget tile((String, IconData, String, String) a, {required bool boxed}) {
+          final (path, icon, title, desc) = a;
+          final content = InkWell(
+            borderRadius: BorderRadius.circular(boxed ? 12 : 0),
+            onTap: () => context.go(path),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: PayColors.indigo50,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: PayColors.indigo100),
+                    ),
+                    child: Icon(icon, size: 17, color: PayColors.indigo600),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: PayColors.gray900)),
+                        Text(desc,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5, height: 1.35, color: PayColors.gray500)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, size: 18, color: PayColors.gray300),
+                ],
+              ),
+            ),
+          );
+          if (!boxed) return content;
+          return Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: PayColors.gray100),
+            ),
+            child: content,
+          );
+        }
+
         return ListView(
           padding: EdgeInsets.all(pad),
           children: [
-            PayPageHeader(
-              icon: Icons.groups_outlined,
-              title: 'Bulk Actions',
-              subtitle: 'Choose what to change for many employees at once. Each one can also be done in Excel: '
-                  'download the sheet with the current details, edit it and upload it back.',
-              onBack: () => context.go('/admin/employees'),
-            ),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              children: [
-                for (final (path, icon, title, desc) in actions)
-                  SizedBox(
-                    width: wide ? (inner - 16) / 2 : inner,
-                    child: Material(
-                      color: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: PayColors.gray100),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1000),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Header(
+                      wide: wide,
+                      onBack: () => context.go('/admin/employees'),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: PayColors.indigo50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: PayColors.indigo100),
                       ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () => context.go(path),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(color: PayColors.indigo50, borderRadius: BorderRadius.circular(12)),
-                                child: Icon(icon, size: 22, color: PayColors.indigo600),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(title,
-                                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: PayColors.gray900)),
-                                    const SizedBox(height: 2),
-                                    Text(desc, style: const TextStyle(fontSize: 13, color: PayColors.gray500)),
-                                  ],
-                                ),
-                              ),
-                              const Icon(Icons.chevron_right, color: PayColors.gray300),
-                            ],
+                      child: const Row(
+                        children: [
+                          Icon(Icons.table_view_outlined, size: 15, color: PayColors.indigo600),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Each one can also be done in Excel: download the sheet with the current details, '
+                              'edit it and upload it back.',
+                              style: TextStyle(fontSize: 12, height: 1.35, color: PayColors.indigo900),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                  ),
-              ],
+                    const SizedBox(height: 12),
+                    if (wide)
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          for (final a in actions) SizedBox(width: (inner - 10) / 2, child: tile(a, boxed: true)),
+                        ],
+                      )
+                    else
+                      PayCard(
+                        padding: EdgeInsets.zero,
+                        children: [DividedList(children: [for (final a in actions) tile(a, boxed: false)])],
+                      ),
+                  ],
+                ),
+              ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.wide, required this.onBack});
+
+  final bool wide;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Back to employees',
+          onPressed: onBack,
+          icon: const Icon(Icons.arrow_back_rounded, size: 20, color: PayColors.gray600),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+        ),
+        const SizedBox(width: 4),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: PayColors.indigo50,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: PayColors.indigo100),
+          ),
+          child: const Icon(Icons.groups_outlined, size: 18, color: PayColors.indigo600),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text('Bulk Actions',
+                    style: TextStyle(
+                        fontSize: wide ? 19 : 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: PayColors.gray900)),
+              ),
+              const Text('Choose what to change for many employees at once.',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: PayColors.gray500)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

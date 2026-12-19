@@ -85,12 +85,15 @@ List<NavSection> adminSections(Map<String, dynamic> user) {
           NavGroup('people', 'People', Icons.groups_outlined, [
             const NavEntry('Employees', Icons.groups_outlined, '/admin/employees'),
             if (canDocuments) const NavEntry('Documents', Icons.assignment_late_outlined, '/admin/documents'),
+            const NavEntry('Assets', Icons.inventory_2_outlined, '/admin/assets'),
           ]),
           const NavGroup('time', 'Time & Attendance', Icons.schedule_outlined, [
             NavEntry('Attendance', Icons.description_outlined, '/admin/attendance', exact: true),
-            NavEntry('Leave Management', Icons.description_outlined, '/admin/leaves'),
+            NavEntry('Leave Management', Icons.description_outlined, '/admin/leaves', exact: true),
+            NavEntry('Leave Settings', Icons.event_note_outlined, '/admin/leaves/settings'),
             NavEntry('Corrections', Icons.edit_outlined, '/admin/corrections'),
-            NavEntry('Overtime Approval', Icons.timer_outlined, '/admin/overtime'),
+            NavEntry('Overtime Approval', Icons.timer_outlined, '/admin/overtime', exact: true),
+            NavEntry('Overtime Requests', Icons.assignment_turned_in_outlined, '/admin/overtime/requests'),
             NavEntry('Violations', Icons.gpp_maybe_outlined, '/admin/violations'),
             NavEntry('Holidays', Icons.event_available_outlined, '/admin/holidays'),
           ]),
@@ -130,7 +133,7 @@ List<NavSection> adminSections(Map<String, dynamic> user) {
             NavEntry('Leave Requests', Icons.description_outlined, '/team/leaves'),
             NavEntry('Team Attendance', Icons.bar_chart_outlined, '/team/attendance'),
             NavEntry('Team Corrections', Icons.edit_outlined, '/team/corrections'),
-            NavEntry('Team Overtime', Icons.timer_outlined, '/team/overtime'),
+            NavEntry('Team Overtime Requests', Icons.timer_outlined, '/team/overtime'),
           ]),
         ],
       ),
@@ -159,15 +162,20 @@ List<NavSection> portalSections(Map<String, dynamic> user) {
         const NavGroup('portal-time', 'Attendance & Leave', Icons.calendar_month_outlined, [
           NavEntry('My Attendance', Icons.calendar_month_outlined, '/portal/attendance'),
           NavEntry('Apply for Leave', Icons.assignment_outlined, '/portal/leaves'),
+          NavEntry('My Overtime', Icons.timer_outlined, '/portal/overtime'),
         ]),
-        const NavGroup('portal-pay', 'My Pay', Icons.account_balance_wallet_outlined, [
-          NavEntry('My Salary', Icons.payments_outlined, '/portal/salary'),
-          NavEntry('My Payslips', Icons.account_balance_wallet_outlined, '/portal/payslips'),
-          NavEntry('Leave Salary', Icons.flight_takeoff_rounded, '/portal/leave-salary'),
+        // Only when payroll is part of the company's plan.
+        NavGroup('portal-pay', 'My Pay', Icons.account_balance_wallet_outlined, [
+          if (user.payrollModule) ...const [
+            NavEntry('My Salary', Icons.payments_outlined, '/portal/salary'),
+            NavEntry('My Payslips', Icons.account_balance_wallet_outlined, '/portal/payslips'),
+            NavEntry('Leave Salary', Icons.flight_takeoff_rounded, '/portal/leave-salary'),
+          ],
         ]),
         const NavGroup('portal-me', 'Personal', Icons.account_circle_outlined, [
           NavEntry('My Profile', Icons.account_circle_outlined, '/portal/profile'),
           NavEntry('My Documents', Icons.description_outlined, '/portal/documents'),
+          NavEntry('My Assets', Icons.inventory_2_outlined, '/portal/assets'),
           NavEntry('Alerts & Messages', Icons.notifications_none, '/portal/alerts'),
         ]),
         NavGroup('portal-team', 'Team Management', Icons.groups_outlined, [
@@ -175,7 +183,7 @@ List<NavSection> portalSections(Map<String, dynamic> user) {
             const NavEntry('Team Attendance', Icons.bar_chart_outlined, '/team/attendance'),
             const NavEntry('Team Leave Requests', Icons.assignment_turned_in_outlined, '/team/leaves'),
             const NavEntry('Team Corrections', Icons.edit_outlined, '/team/corrections'),
-            const NavEntry('Team Overtime', Icons.timer_outlined, '/team/overtime'),
+            const NavEntry('Team Overtime Requests', Icons.timer_outlined, '/team/overtime'),
             if (mobile) const NavEntry('Team Mobile Punches', Icons.where_to_vote_outlined, '/team/mobile-punches'),
           ],
         ]),
@@ -309,12 +317,16 @@ class _SideNav extends StatelessWidget {
     required this.companyName,
     required this.sections,
     required this.location,
+    this.account,
   });
 
   final _NavStyle style;
   final String companyName;
   final List<NavSection> sections;
   final String location;
+
+  /// Staff only: My Account (password), just above Logout.
+  final NavEntry? account;
 
   void _go(BuildContext context, String path) {
     Scaffold.maybeOf(context)?.closeDrawer();
@@ -416,6 +428,15 @@ class _SideNav extends StatelessWidget {
                 ],
               ),
             ),
+
+            if (account != null)
+              _NavTile(
+                style: style,
+                icon: account!.icon,
+                label: account!.label,
+                active: location == account!.path,
+                onTap: () => _go(context, account!.path),
+              ),
 
             // Logout
             _NavTile(
@@ -720,6 +741,7 @@ class AdminShell extends StatelessWidget {
         companyName: user.companyName,
         sections: adminSections(user),
         location: location,
+        account: const NavEntry('My Account', Icons.key_outlined, '/account'),
       ),
       appBar: (docked) => _topBar(
         title: title,

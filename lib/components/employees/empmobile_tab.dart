@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:hrm_app/components/mobile/location_form.dart';
 import 'package:hrm_app/components/mobile/location_map.dart';
+import 'package:hrm_app/components/ui/form_fields.dart';
 import 'package:hrm_app/services/mobileadmin_service.dart';
 import 'package:hrm_app/utils/attendance_format.dart';
 import 'package:hrm_app/utils/toast.dart';
@@ -77,6 +78,10 @@ class _EmployeeMobilePunchTabState extends State<EmployeeMobilePunchTab> {
   bool _enabled = false;
   String _mode = 'ZONE';
   bool _live = false;
+
+  /// Fixed clock-in / clock-out place in Anywhere mode (0 = anywhere).
+  int _inLoc = 0;
+  int _outLoc = 0;
   final _earliest = TextEditingController();
   List<_Link> _links = [];
   bool _saving = false;
@@ -116,9 +121,48 @@ class _EmployeeMobilePunchTabState extends State<EmployeeMobilePunchTab> {
       _enabled = d.enabled;
       _mode = d.mode;
       _live = d.liveTracking;
+      _inLoc = d.inLocation?.id ?? 0;
+      _outLoc = d.outLocation?.id ?? 0;
       _earliest.text = d.earliestBeforeShiftMin == null ? '' : '${d.earliestBeforeShiftMin}';
       _links = [for (final l in d.locations) _Link(l, l.radiusOverrideM)];
     });
+  }
+
+  /// Company locations plus this employee's personal ones, for the fixed places.
+  Widget _fixedPlaces(EmployeeMobile d) {
+    final all = <AdminLocation>[..._companyLocations];
+    for (final l in [for (final x in _links) x.location, if (d.inLocation != null) d.inLocation!, if (d.outLocation != null) d.outLocation!]) {
+      if (!all.any((c) => c.id == l.id)) all.add(l);
+    }
+    final options = <(int, String)>[
+      (0, 'Anywhere'),
+      for (final c in all)
+        (c.id, '${c.name} (${c.radiusM} m)${c.personal ? ' · personal' : ''}${!c.isActive ? ' · inactive' : ''}'),
+    ];
+    return _Section(
+      title: 'Fixed clock-in / clock-out place (optional)',
+      description: "Leave both on 'Anywhere' for full field freedom. If a clock-in place is set, only the first "
+          'clock-in of the day must be there; later punches can be anywhere. If a clock-out place is set, '
+          'clock-outs must be there. The location of every punch is saved.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LabeledSelect<int>(
+            label: 'Clock-in place (first punch of the day)',
+            value: _inLoc,
+            options: options,
+            onChanged: (v) => setState(() => _inLoc = v ?? 0),
+          ),
+          const SizedBox(height: 10),
+          LabeledSelect<int>(
+            label: 'Clock-out place',
+            value: _outLoc,
+            options: options,
+            onChanged: (v) => setState(() => _outLoc = v ?? 0),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -146,6 +190,8 @@ class _EmployeeMobilePunchTabState extends State<EmployeeMobilePunchTab> {
         'enabled': _enabled,
         'mode': _mode,
         'live_tracking': _live,
+        'in_location_id': _inLoc == 0 ? null : _inLoc,
+        'out_location_id': _outLoc == 0 ? null : _outLoc,
         'earliest_before_shift_min': earliest,
         'locations': [
           for (final l in _links) {'location_id': l.location.id, 'radius_override_m': l.radiusOverride},
@@ -291,6 +337,7 @@ class _EmployeeMobilePunchTabState extends State<EmployeeMobilePunchTab> {
               ],
             ),
           ),
+          if (_mode == 'ANYWHERE') _fixedPlaces(d),
           _Section(
             title: 'Work locations',
             description: _mode == 'ZONE'

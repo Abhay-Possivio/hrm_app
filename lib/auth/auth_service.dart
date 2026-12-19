@@ -45,10 +45,36 @@ class AuthService {
       'current_password': currentPassword,
       'new_password': newPassword,
     });
-    return res.data;
+    // Changing the password signs out every session; this one continues with the new tokens it gets back.
+    final data = res.data;
+    if (data is Map && data['access'] is String && data['refresh'] is String) {
+      await _tokens.setTokens(data['access'] as String, data['refresh'] as String);
+    }
+    return data;
   }
 
-  Future<void> logout() => _tokens.clear();
+  /// Ends the session on the server too (the refresh token is blacklisted), then clears it here.
+  /// Never fails: an unreachable server must not keep anyone signed in on this phone.
+  Future<void> logout() async {
+    final refresh = _tokens.getRefresh();
+    await _tokens.clear();
+    if (refresh == null) return;
+    try {
+      await _api.post(
+        '/accounts/token/blacklist/',
+        data: {'refresh': refresh},
+        options: Options(sendTimeout: const Duration(seconds: 4), receiveTimeout: const Duration(seconds: 4)),
+      );
+    } catch (_) {
+      // the token simply expires on its own
+    }
+  }
+
+  /// Company admin: a new password for an HR / branch manager / viewer login (no email reset).
+  Future<dynamic> setStaffPassword(int userId, String password) async {
+    final res = await _api.post('/accounts/users/$userId/set-password/', data: {'password': password});
+    return res.data;
+  }
 
   Future<dynamic> requestPasswordReset(String email) async {
     final res = await _api.post('/accounts/password-reset/', data: {'email': email});

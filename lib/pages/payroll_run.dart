@@ -2,6 +2,11 @@
 // one payroll run. Totals, the next step (recalculate, approve, reopen, mark
 // as paid, publish), exports and reports, one row per employee, and the
 // payslip sheet to add bonuses or deductions and withhold a salary.
+//
+// Compact layout: one-line header with back · action buttons · summary card (stepper, 5 totals in one
+// row on tablets, notes, pay-from account, reports inline) · payslips card with title, "to check" filter
+// and search in one row, then a table on wide screens (Employee · Paid days · Overtime · Gross ·
+// Deductions · Net · Payment and checks) or compact rows on phones.
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +22,11 @@ const _confirm = {
   'publish': 'Publish payslips? Employees see them in their portal and get a notification and an email '
       '(no amounts in the email). Withheld salaries stay hidden.',
 };
+
+const _tabular = [FontFeature.tabularFigures()];
+const _divider = Divider(height: 1, thickness: 1, color: PayColors.gray100);
+const _title = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: PayColors.gray900);
+const _head = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PayColors.gray500);
 
 const _done = {
   'calculate': 'Recalculated',
@@ -225,9 +235,15 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
   Widget build(BuildContext context) {
     final run = _run;
     if (run == null) {
-      return Center(
-        child: Text(_loading ? 'Loading payroll...' : 'Payroll run not found.',
-            style: const TextStyle(fontSize: 14, color: PayColors.gray400)),
+      if (_loading) {
+        return const Align(
+          alignment: Alignment.topCenter,
+          child: LinearProgressIndicator(minHeight: 2, color: PayColors.indigo600, backgroundColor: PayColors.indigo50),
+        );
+      }
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text('Payroll run not found.', style: TextStyle(fontSize: 12.5, color: PayColors.gray500)),
       );
     }
     final q = _search.toLowerCase();
@@ -242,72 +258,194 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
-        builder: (context, constraints) => ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
-          children: [
-            PayPageHeader(
-              icon: Icons.account_balance_wallet_outlined,
-              title: '${run.offCycle ? '${run.name.isNotEmpty ? run.name : 'Off-cycle payment'} · ' : 'Payroll · '}'
-                  '${monthLabel(run.year, run.month)}',
-              subtitle: '${run.branchName} · ${fmtDay(run.periodStart)} to ${fmtDay(run.periodEnd)}',
-              onBack: () => context.go('/admin/payroll'),
+        builder: (context, constraints) {
+          final phone = constraints.maxWidth < 640;
+          final wide = constraints.maxWidth >= 960;
+          final search = SizedBox(
+            width: phone ? double.infinity : 260,
+            child: TextField(
+              onChanged: (v) => setState(() => _search = v.trim()),
+              style: const TextStyle(fontSize: 13, color: PayColors.gray900),
+              decoration: fieldDecoration(
+                hint: 'Search employee...',
+                prefixIcon: const Icon(Icons.search, size: 17, color: PayColors.gray400),
+              ).copyWith(isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 10)),
             ),
-            const SizedBox(height: 14),
-            _actions(run),
-            const SizedBox(height: 16),
-            _summary(run),
-            const SizedBox(height: 16),
-            PayCard(
-              padding: const EdgeInsets.all(12),
+          );
+          final checkFilter = InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _onlyWarnings = !_onlyWarnings),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                  onChanged: (v) => setState(() => _search = v.trim()),
-                  style: const TextStyle(fontSize: 14, color: PayColors.gray900),
-                  decoration: fieldDecoration(
-                    hint: 'Search employee...',
-                    prefixIcon: const Icon(Icons.search, size: 18, color: PayColors.gray400),
+                SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: Checkbox(
+                    value: _onlyWarnings,
+                    onChanged: (v) => setState(() => _onlyWarnings = v ?? false),
+                    activeColor: PayColors.indigo600,
+                    visualDensity: VisualDensity.compact,
                   ),
                 ),
-                CheckboxListTile(
-                  value: _onlyWarnings,
-                  onChanged: (v) => setState(() => _onlyWarnings = v ?? false),
-                  activeColor: PayColors.indigo600,
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text('Only payslips to check ($toCheck)',
-                      style: const TextStyle(fontSize: 14, color: PayColors.gray700)),
-                ),
+                Text('Only payslips to check ($toCheck)',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: toCheck > 0 ? PayColors.amber800 : PayColors.gray600)),
+                const SizedBox(width: 6),
               ],
             ),
-            const SizedBox(height: 12),
-            if (_loading) const LinearProgressIndicator(minHeight: 2),
-            PayCard(
-              padding: EdgeInsets.zero,
-              children: [
-                if (rows.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+          );
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Back to payroll',
+                    onPressed: () => context.go('/admin/payroll'),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 20, color: PayColors.gray600),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+                  ),
+                  const SizedBox(width: 4),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: PayColors.indigo50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: PayColors.indigo100),
+                    ),
+                    child: const Icon(Icons.account_balance_wallet_outlined, size: 18, color: PayColors.indigo600),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_slips.isNotEmpty ? 'No payslips match.' : 'Nobody to pay.',
-                            style: const TextStyle(fontSize: 14, color: PayColors.gray400)),
-                        if (_slips.isEmpty)
-                          TextButton(
-                            onPressed: () => context.go('/admin/payroll/salaries'),
-                            child: const Text('Set salaries first'),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            '${run.offCycle ? '${run.name.isNotEmpty ? run.name : 'Off-cycle payment'} · ' : 'Payroll · '}'
+                            '${monthLabel(run.year, run.month)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: phone ? 17 : 19,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                                color: PayColors.gray900),
                           ),
+                        ),
+                        Text('${run.branchName} · ${fmtDay(run.periodStart)} to ${fmtDay(run.periodEnd)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5, color: PayColors.gray500)),
                       ],
                     ),
-                  )
-                else
-                  DividedList(children: [for (final s in rows) _slipRow(run, s)]),
-              ],
-            ),
-            const SizedBox(height: 24),
-          ],
-        ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _actions(run),
+              const SizedBox(height: 12),
+              _summary(run),
+              const SizedBox(height: 12),
+              PayCard(
+                padding: EdgeInsets.zero,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                    child: phone
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text.rich(TextSpan(
+                                text: 'Payslips',
+                                style: _title,
+                                children: [
+                                  TextSpan(
+                                      text: '  ${rows.length}',
+                                      style: const TextStyle(
+                                          fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.gray400)),
+                                ],
+                              )),
+                              const SizedBox(height: 6),
+                              search,
+                              Align(alignment: Alignment.centerLeft, child: checkFilter),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Text.rich(TextSpan(
+                                text: 'Payslips',
+                                style: _title,
+                                children: [
+                                  TextSpan(
+                                      text: '  ${rows.length}',
+                                      style: const TextStyle(
+                                          fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.gray400)),
+                                ],
+                              )),
+                              const SizedBox(width: 12),
+                              checkFilter,
+                              const Spacer(),
+                              search,
+                            ],
+                          ),
+                  ),
+                  if (_loading)
+                    const LinearProgressIndicator(
+                        minHeight: 2, color: PayColors.indigo600, backgroundColor: PayColors.indigo50)
+                  else
+                    _divider,
+                  if (rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                      child: Row(
+                        children: [
+                          Text(_slips.isNotEmpty ? 'No payslips match.' : 'Nobody to pay.',
+                              style: const TextStyle(fontSize: 12.5, color: PayColors.gray500)),
+                          if (_slips.isEmpty)
+                            TextButton(
+                              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                              onPressed: () => context.go('/admin/payroll/salaries'),
+                              child: const Text('Set salaries first'),
+                            ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    if (wide)
+                      Container(
+                        color: PayColors.gray50,
+                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                        child: const Row(
+                          children: [
+                            Expanded(flex: 4, child: Text('Employee', style: _head)),
+                            SizedBox(width: 80, child: Text('Paid days', textAlign: TextAlign.right, style: _head)),
+                            SizedBox(width: 64, child: Text('Overtime', textAlign: TextAlign.right, style: _head)),
+                            SizedBox(width: 110, child: Text('Gross', textAlign: TextAlign.right, style: _head)),
+                            SizedBox(width: 110, child: Text('Deductions', textAlign: TextAlign.right, style: _head)),
+                            SizedBox(width: 120, child: Text('Net', textAlign: TextAlign.right, style: _head)),
+                            SizedBox(width: 16),
+                            Expanded(flex: 4, child: Text('Payment · checks', style: _head)),
+                          ],
+                        ),
+                      ),
+                    DividedList(children: [for (final s in rows) _slipRow(run, s, wide)]),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+          );
+        },
       ),
     );
   }
@@ -316,8 +454,8 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
     final busy = _busy != null;
     final paidOrApproved = run.status == 'APPROVED' || run.status == 'PAID';
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 6,
+      runSpacing: 6,
       children: [
         if (run.editable)
           payButton('Import items', icon: Icons.upload_outlined, outlined: true, onPressed: busy ? null : _import),
@@ -373,39 +511,42 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
     if (run.publishedAt.isNotEmpty) note.write(' Payslips are published to employees.');
 
     return PayCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       children: [
         RunStepper(status: run.status),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         LayoutBuilder(builder: (context, c) {
-          final cols = c.maxWidth >= 700 ? 5 : 2;
-          final w = (c.maxWidth - 10 * (cols - 1)) / cols;
+          final cols = c.maxWidth >= 700 ? 5 : (c.maxWidth >= 420 ? 3 : 2);
+          final w = (c.maxWidth - 8 * (cols - 1)) / cols;
           return Wrap(
-            spacing: 10,
-            runSpacing: 10,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               for (final (i, (label, value)) in totals.indexed)
                 Container(
                   width: w,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
                     color: i == 3 ? PayColors.indigo50 : PayColors.gray50,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: i == 3 ? PayColors.indigo100 : PayColors.gray100),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(label.toUpperCase(),
                           style: const TextStyle(
-                              fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: PayColors.gray400)),
-                      const SizedBox(height: 2),
+                              fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.7, color: PayColors.gray400)),
+                      const SizedBox(height: 1),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(value,
                             style: TextStyle(
-                                fontSize: 17,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
-                                color: i == 3 ? PayColors.indigo700 : PayColors.gray900)),
+                                color: i == 3 ? PayColors.indigo700 : PayColors.gray900,
+                                fontFeatures: _tabular)),
                       ),
                     ],
                   ),
@@ -413,74 +554,98 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
             ],
           );
         }),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         if (amountOf(run.totalWithheld) > 0)
           Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.only(bottom: 3),
             child: Text(
               '${fmtMoney(run.totalWithheld, run.currency)} is withheld and left out of the bank and WPS files.',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.amber800),
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: PayColors.amber800),
             ),
           ),
-        Text(note.toString(), style: const TextStyle(fontSize: 12, color: PayColors.gray500)),
+        Text(note.toString(), style: const TextStyle(fontSize: 11.5, height: 1.35, color: PayColors.gray500)),
         if (run.approveBlocked)
           const Text('Another payroll user must approve it.',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.amber700)),
-        if (run.editable)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: PayColors.red600, padding: EdgeInsets.zero),
-              onPressed: _delete,
-              icon: const Icon(Icons.delete_outline, size: 16),
-              label: const Text('Delete run', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            ),
-          ),
-        if (_accounts.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          IgnorePointer(
-            ignoring: run.status == 'PAID',
-            child: LabeledSelect<int?>(
-              label: 'Pay from',
-              value: run.bankAccountId,
-              hint: 'Company WPS settings',
-              options: [
-                (null, 'Company WPS settings'),
-                for (final a in _accounts) (a.id, '${a.name}${a.isDefault ? ' (default)' : ''}'),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: PayColors.amber700)),
+        if (_accounts.isNotEmpty || run.editable)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (_accounts.isNotEmpty)
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: IgnorePointer(
+                        ignoring: run.status == 'PAID',
+                        child: LabeledSelect<int?>(
+                          label: 'Pay from',
+                          value: run.bankAccountId,
+                          hint: 'Company WPS settings',
+                          options: [
+                            (null, 'Company WPS settings'),
+                            for (final a in _accounts) (a.id, '${a.name}${a.isDefault ? ' (default)' : ''}'),
+                          ],
+                          onChanged: (v) {
+                            if (v != run.bankAccountId) _setAccount(v);
+                          },
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (run.editable)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: PayColors.red600,
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: _delete,
+                    icon: const Icon(Icons.delete_outline, size: 16),
+                    label: const Text('Delete run'),
+                  ),
               ],
-              onChanged: (v) {
-                if (v != run.bankAccountId) _setAccount(v);
-              },
             ),
           ),
-        ],
         if (run.status != 'DRAFT') ...[
-          const Divider(height: 24, color: PayColors.gray100),
-          const Text('REPORTS',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1, color: PayColors.gray500)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          const Divider(height: 20, color: PayColors.gray100),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!run.offCycle)
-                _ReportChip(
-                  label: 'Compare with last month',
-                  icon: Icons.compare_arrows,
-                  highlight: true,
-                  onTap: _compare,
+              const Padding(
+                padding: EdgeInsets.only(top: 8, right: 10),
+                child: Text('REPORTS',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1, color: PayColors.gray500)),
+              ),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (!run.offCycle)
+                      _ReportChip(
+                        label: 'Compare with last month',
+                        icon: Icons.compare_arrows,
+                        highlight: true,
+                        onTap: _compare,
+                      ),
+                    for (final (kind, label) in [
+                      ('register', 'Payroll register'),
+                      ('department', 'By department'),
+                      ('social', 'Social insurance'),
+                      if (run.status == 'APPROVED' || run.status == 'PAID') ('journal', 'Accounting journal'),
+                    ])
+                      _ReportChip(
+                        label: label,
+                        icon: Icons.download_outlined,
+                        onTap: () => _download(() => payrollService.downloadRunReport(_id, kind)),
+                      ),
+                  ],
                 ),
-              for (final (kind, label) in [
-                ('register', 'Payroll register'),
-                ('department', 'By department'),
-                ('social', 'Social insurance'),
-                if (run.status == 'APPROVED' || run.status == 'PAID') ('journal', 'Accounting journal'),
-              ])
-                _ReportChip(
-                  label: label,
-                  icon: Icons.download_outlined,
-                  onTap: () => _download(() => payrollService.downloadRunReport(_id, kind)),
-                ),
+              ),
             ],
           ),
         ],
@@ -488,18 +653,113 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
     );
   }
 
-  Widget _slipRow(PayrollRun run, Payslip s) {
+  Widget _slipRow(PayrollRun run, Payslip s, bool wide) {
     final ot = s.overtimeMinutes;
     final warn = s.warnings.isNotEmpty;
+    final paidDays = run.offCycle ? '—' : '${fmtDays(s.day('paid'))} / ${fmtDays(s.day('calendar'))}';
+    final otText = ot > 0 ? '${(ot / 6).round() / 10} h' : '—';
+    final deductions = amountOf(s.deductions) != 0 ? '−${fmtMoney(s.deductions)}' : '—';
+    final payment = s.paymentMethod == 'BANK' ? 'Bank ${s.ibanMasked}' : s.paymentMethod.toLowerCase();
+
+    final who = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(s.employeeName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900)),
+            ),
+            if (s.withheld) ...[
+              const SizedBox(width: 6),
+              const PayBadge('WITHHELD', PayColors.amber100, PayColors.amber800),
+            ],
+          ],
+        ),
+        Text('#${s.employeeCode} · ${s.departmentName}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500)),
+      ],
+    );
+    final checks = warn
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(Icons.warning_amber_rounded, size: 13, color: PayColors.amber800),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(s.warnings.join(' · '), style: const TextStyle(fontSize: 11.5, color: PayColors.amber800)),
+              ),
+            ],
+          )
+        : const Text('OK', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: PayColors.emerald600));
+
+    if (wide) {
+      const num = TextStyle(fontSize: 12.5, color: PayColors.gray700, fontFeatures: _tabular);
+      return Material(
+        color: warn ? PayColors.amber50 : Colors.white,
+        child: InkWell(
+          onTap: () => _openSlip(run, s),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
+            child: Row(
+              children: [
+                Expanded(flex: 4, child: who),
+                SizedBox(width: 80, child: Text(paidDays, textAlign: TextAlign.right, style: num)),
+                SizedBox(width: 64, child: Text(otText, textAlign: TextAlign.right, style: num)),
+                SizedBox(width: 110, child: Text(fmtMoney(s.gross), textAlign: TextAlign.right, style: num)),
+                SizedBox(
+                  width: 110,
+                  child: Text(deductions,
+                      textAlign: TextAlign.right, style: num.copyWith(color: PayColors.red600)),
+                ),
+                SizedBox(
+                  width: 120,
+                  child: Text(fmtMoney(s.net),
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w700, color: PayColors.gray900, fontFeatures: _tabular)),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(payment,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, color: PayColors.gray600)),
+                      checks,
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     Widget fig(String label, String value, {Color color = PayColors.gray900, bool bold = false}) => Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: PayColors.gray400)),
+              Text(label, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: PayColors.gray400)),
               Text(value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: color)),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                      color: color,
+                      fontFeatures: _tabular)),
             ],
           ),
         );
@@ -508,64 +768,30 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
       child: InkWell(
         onTap: () => _openSlip(run, s),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          children: [
-                            Text(s.employeeName,
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: PayColors.gray900)),
-                            if (s.withheld) const PayBadge('WITHHELD', PayColors.amber100, PayColors.amber800),
-                          ],
-                        ),
-                        Text('#${s.employeeCode} · ${s.departmentName}',
-                            style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500)),
-                      ],
-                    ),
-                  ),
-                  Text(fmtMoney(s.net), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: PayColors.gray900)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  fig('Paid days', run.offCycle ? '—' : '${fmtDays(s.day('paid'))} / ${fmtDays(s.day('calendar'))}'),
-                  fig('Overtime', ot > 0 ? '${(ot / 6).round() / 10} h' : '—'),
-                  fig('Gross', fmtMoney(s.gross)),
-                  fig('Deductions', amountOf(s.deductions) != 0 ? '−${fmtMoney(s.deductions)}' : '—', color: PayColors.red600),
+                  Expanded(child: who),
+                  Text(fmtMoney(s.net),
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w700, color: PayColors.gray900, fontFeatures: _tabular)),
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                s.paymentMethod == 'BANK' ? 'Bank ${s.ibanMasked}' : s.paymentMethod.toLowerCase(),
-                style: const TextStyle(fontSize: 11.5, color: PayColors.gray600),
+              Row(
+                children: [
+                  fig('Paid days', paidDays),
+                  fig('Overtime', otText),
+                  fig('Gross', fmtMoney(s.gross)),
+                  fig('Deductions', deductions, color: PayColors.red600),
+                ],
               ),
-              const SizedBox(height: 2),
-              if (warn)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 1),
-                      child: Icon(Icons.warning_amber_rounded, size: 14, color: PayColors.amber800),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(s.warnings.join(' · '), style: const TextStyle(fontSize: 12, color: PayColors.amber800)),
-                    ),
-                  ],
-                )
-              else
-                const Text('OK', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.emerald600)),
+              const SizedBox(height: 4),
+              Text(payment, style: const TextStyle(fontSize: 11, color: PayColors.gray600)),
+              checks,
             ],
           ),
         ),
@@ -595,15 +821,15 @@ class _ReportChip extends StatelessWidget {
         customBorder: shape,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 15, color: highlight ? PayColors.indigo700 : PayColors.gray700),
+              Icon(icon, size: 14, color: highlight ? PayColors.indigo700 : PayColors.gray700),
               const SizedBox(width: 6),
               Text(label,
                   style: TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600, color: highlight ? PayColors.indigo700 : PayColors.gray700)),
+                      fontSize: 11.5, fontWeight: FontWeight.w600, color: highlight ? PayColors.indigo700 : PayColors.gray700)),
             ],
           ),
         ),
@@ -757,7 +983,7 @@ class _MarkPaidBodyState extends State<_MarkPaidBody> {
         Flexible(
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
             children: [
               DateField(label: 'Payment date', value: _paidOn, clearable: false, onChanged: (v) => setState(() => _paidOn = v)),
               const SizedBox(height: 12),

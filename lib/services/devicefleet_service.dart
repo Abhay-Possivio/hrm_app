@@ -29,8 +29,33 @@ class Device {
     this.lastSeenAt,
     this.punchMode,
     this.dedicatedPunchType,
+    this.approvalStatus = '',
+    this.firstContactAt,
+    this.firstContactIp = '',
+    this.lastContactIp = '',
+    this.reported = const {},
+    this.blockedIps = const [],
+    this.alert,
     this.raw = const {},
   });
+
+  /// Cloud (ADMS) devices registered from the app wait until HR confirms the device that called in:
+  /// PENDING, CONFIRMED or REJECTED.
+  final String approvalStatus;
+  final String? firstContactAt;
+  final String firstContactIp;
+  final String lastContactIp;
+
+  /// What the device reported about itself (firmware, user_count, fp_count...).
+  final Map<String, dynamic> reported;
+
+  /// Internet addresses refused for this serial number.
+  final List<String> blockedIps;
+
+  /// Open impersonation-check alert, if any.
+  final DeviceAlert? alert;
+
+  bool get waitingForConfirmation => connectionType == 'ADMS' && approvalStatus == 'PENDING';
 
   final int id;
   final String deviceCode;
@@ -85,8 +110,53 @@ class Device {
         lastSeenAt: _strOrNull(j['last_seen_at']),
         punchMode: _strOrNull(j['punch_mode']),
         dedicatedPunchType: _strOrNull(j['dedicated_punch_type']),
+        approvalStatus: _str(j['approval_status']),
+        firstContactAt: _strOrNull(j['first_contact_at']),
+        firstContactIp: _str(j['first_contact_ip']),
+        lastContactIp: _str(j['last_contact_ip']),
+        reported: _map(j['reported_info']),
+        blockedIps: [for (final ip in (_map(j['network'])['blocked'] as List? ?? const [])) '$ip'],
+        alert: _map(j['network'])['alert'] is Map ? DeviceAlert.fromJson(_map(_map(j['network'])['alert'])) : null,
         raw: j,
       );
+}
+
+/// Impersonation check: CONFLICT (two addresses at once, punches from one refused), HELD (new address,
+/// punches held until checked) or CHANGED (new address, punches still counted).
+class DeviceAlert {
+  const DeviceAlert({
+    required this.type,
+    this.trustedIp = '',
+    this.otherIp = '',
+    this.since,
+    this.previousIp = '',
+    this.newIp = '',
+    this.changedAt,
+  });
+
+  final String type;
+  final String trustedIp;
+  final String otherIp;
+  final String? since;
+  final String previousIp;
+  final String newIp;
+  final String? changedAt;
+
+  factory DeviceAlert.fromJson(Map<String, dynamic> j) => DeviceAlert(
+        type: _str(j['type']),
+        trustedIp: _str(j['trusted_ip']),
+        otherIp: _str(j['other_ip']),
+        since: _strOrNull(j['since']),
+        previousIp: _str(j['previous_ip']),
+        newIp: _str(j['new_ip']),
+        changedAt: _strOrNull(j['changed_at']),
+      );
+}
+
+/// confirm | reject | trust (with [ip]) | trust_both | accept | unblock. Returns the server's message.
+Future<String> setDeviceApproval(int deviceId, String action, {String? ip}) async {
+  final res = await api.post('/core/devices/admin/$deviceId/approval/', data: {'action': action, if (ip != null) 'ip': ip});
+  return _str(_map(res.data)['message']);
 }
 
 class DevicePage {
@@ -113,14 +183,17 @@ Future<DevicePage> getDevices({int page = 1, Object? branchId}) async {
 }
 
 /// Imports the users enrolled on a device as employees.
-Future<({int newLogs, int unresolved, int duplicates, List<String> errors})> syncEmployeesFromDevice(int deviceId) async {
+Future<({int newLogs, int unresolved, int duplicates, List<String> errors, String? message})> syncEmployeesFromDevice(
+    int deviceId) async {
   final res = await api.post('/core/devices/admin/$deviceId/sync-employees/');
   final j = _map(res.data);
+  final message = '${j['message'] ?? ''}'.trim();
   return (
     newLogs: _int(j['new_logs']),
     unresolved: _int(j['unresolved']),
     duplicates: _int(j['duplicates']),
     errors: [for (final e in (j['errors'] as List? ?? const [])) '$e'],
+    message: message.isEmpty ? null : message,
   );
 }
 

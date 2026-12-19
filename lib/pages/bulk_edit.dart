@@ -4,8 +4,13 @@
 //
 // Reached from Employees › Bulk Actions. Login Setup Only (?mode=login) still
 // works; Bulk Login Details, Bulk Profile and Mobile Punch Setup have their own pages.
+//
+// Compact layout: one-line header · search and filters in one row on tablets · one card per employee
+// (avatar · name · code · status badges, then branch / department / designation in one line;
+// profile fields in 4 columns on wide screens; login fields beside their Save button).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -269,69 +274,84 @@ class _BulkEditPageState extends State<BulkEditPage> {
             children: [
               IconButton(
                 tooltip: 'Back to bulk actions',
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(color: _K.gray200),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
                 onPressed: () => context.go('/admin/employees/bulk'),
-                icon: const Icon(Icons.arrow_back, color: _K.gray600),
+                icon: const Icon(Icons.arrow_back_rounded, size: 20, color: _K.gray600),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 36),
               ),
-              const SizedBox(width: 12),
-              const Expanded(
+              const SizedBox(width: 4),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: _K.indigo50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _K.indigo100),
+                ),
+                child: const Icon(Icons.edit_outlined, size: 18, color: _K.indigo600),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Bulk Edit Workforce',
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: _K.gray900),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Bulk Edit Workforce',
+                        style: TextStyle(
+                            fontSize: sm ? 19 : 17, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: _K.gray900),
+                      ),
                     ),
-                    SizedBox(height: 4),
-                    Text(
+                    const Text(
                       'Quickly edit profile details and setup credentials for all employees in a clean list format.',
-                      style: TextStyle(fontSize: 13, color: _K.gray500),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, height: 1.35, color: _K.gray500),
                     ),
                   ],
                 ),
               ),
             ],
           );
+          final search = SizedBox(
+            height: 36,
+            child: TextField(
+              onChanged: _onSearch,
+              style: const TextStyle(fontSize: 13),
+              decoration: _decoration(hint: 'Search name or code...').copyWith(
+                prefixIcon: const Icon(Icons.search, size: 17, color: _K.gray400),
+                contentPadding: const EdgeInsets.symmetric(vertical: 9),
+              ),
+            ),
+          );
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.all(sm ? 24 : 16),
+            padding: EdgeInsets.all(sm ? 20 : 12),
             children: [
               title,
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
               BulkExcelBar(kind: 'edit', onDone: _load),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
 
               // Filters
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: _K.gray100),
-                  boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1))],
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Flex(
+                  direction: md ? Axis.horizontal : Axis.vertical,
+                  crossAxisAlignment: md ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
                   children: [
-                    TextField(
-                      onChanged: _onSearch,
-                      decoration: const InputDecoration(
-                        hintText: 'Search name or code...',
-                        hintStyle: TextStyle(fontSize: 14, color: _K.gray400),
-                        prefixIcon: Icon(Icons.search, size: 18, color: _K.gray400),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                    const Divider(height: 1, color: _K.gray100),
-                    const SizedBox(height: 8),
+                    if (md) Expanded(child: search) else search,
+                    SizedBox(width: md ? 8 : 0, height: md ? 0 : 8),
                     Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
                         _Select(
                           value: _branch,
@@ -358,39 +378,53 @@ class _BulkEditPageState extends State<BulkEditPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
 
               if (_loading && _employees.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 56),
-                  child: Column(
-                    children: [
-                      CircularProgressIndicator(color: _K.indigo600),
-                      SizedBox(height: 12),
-                      Text('Loading workforce directory...', style: TextStyle(fontSize: 14, color: _K.gray500)),
-                    ],
-                  ),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LinearProgressIndicator(minHeight: 2, color: _K.indigo600, backgroundColor: _K.indigo50),
+                    SizedBox(height: 8),
+                    Text('Loading workforce directory...', style: TextStyle(fontSize: 12.5, color: _K.gray500)),
+                  ],
                 )
               else if (_employees.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 56),
-                  child: Column(
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _K.gray50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _K.gray100),
+                  ),
+                  child: const Row(
                     children: [
-                      Icon(Icons.gpp_maybe_outlined, size: 40, color: _K.gray400),
-                      SizedBox(height: 12),
-                      Text('No employees found matching filters',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _K.gray900)),
-                      SizedBox(height: 4),
-                      Text('Try adjusting your filters or search query.', style: TextStyle(fontSize: 12, color: _K.gray500)),
+                      Icon(Icons.gpp_maybe_outlined, size: 20, color: _K.gray400),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('No employees found matching filters',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _K.gray900)),
+                            Text('Try adjusting your filters or search query.',
+                                style: TextStyle(fontSize: 11.5, color: _K.gray500)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 )
               else ...[
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: LinearProgressIndicator(minHeight: 2, color: _K.indigo600, backgroundColor: _K.indigo50),
+                  ),
                 for (final e in _employees)
                   if (_forms[e.id] != null)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.only(bottom: 10),
                       child: _EmployeeCard(
                         key: ValueKey('bulk-${e.id}'),
                         employee: e,
@@ -464,7 +498,7 @@ class _EmployeeCard extends StatelessWidget {
     final f = form;
 
     Widget badge(String text, bool good, {Color? bg, Color? fg, Color? border}) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
           decoration: BoxDecoration(
             color: bg ?? (good ? _K.emerald50 : _K.amber50),
             borderRadius: BorderRadius.circular(999),
@@ -472,44 +506,45 @@ class _EmployeeCard extends StatelessWidget {
           ),
           child: Text(
             text.toUpperCase(),
-            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1, color: fg ?? (good ? _K.emerald600 : _K.amber700)),
+            style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: fg ?? (good ? _K.emerald600 : _K.amber700)),
           ),
         );
 
     final identity = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 40,
-          height: 40,
+          width: 32,
+          height: 32,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: _K.indigo50, borderRadius: BorderRadius.circular(12), border: Border.all(color: _K.indigo100)),
+          decoration: BoxDecoration(color: _K.indigo50, borderRadius: BorderRadius.circular(9), border: Border.all(color: _K.indigo100)),
           child: Text(
             e.name.isEmpty ? '?' : e.name.characters.first.toUpperCase(),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _K.indigo600),
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _K.indigo600),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(e.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _K.gray900)),
-              Text('#${e.employeeCode}', style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: _K.gray500)),
-              const SizedBox(height: 6),
-              Text('Branch: ${e.branchName}', style: const TextStyle(fontSize: 12, color: _K.gray600)),
-              Text('Department: ${e.departmentName ?? 'Not Set'}', style: const TextStyle(fontSize: 12, color: _K.gray600)),
-              Text('Designation: ${e.designation ?? 'Not Set'}', style: const TextStyle(fontSize: 12, color: _K.gray600)),
-              const SizedBox(height: 8),
               Wrap(
                 spacing: 6,
-                runSpacing: 6,
+                runSpacing: 3,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  Text(e.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _K.gray900)),
+                  Text('#${e.employeeCode}', style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: _K.gray500)),
                   badge(e.profileCompleted ? 'Completed' : 'Incomplete', e.profileCompleted),
                   e.portalEnabled
                       ? badge('Login Active', true, bg: _K.blue50, fg: _K.blue600, border: _K.blue200)
                       : badge('No Login', false, bg: _K.gray100, fg: _K.gray500, border: _K.gray200),
                 ],
+              ),
+              const SizedBox(height: 1),
+              Text(
+                'Branch: ${e.branchName} · Department: ${e.departmentName ?? 'Not Set'} · '
+                'Designation: ${e.designation ?? 'Not Set'}',
+                style: const TextStyle(fontSize: 11.5, color: _K.gray600),
               ),
             ],
           ),
@@ -526,7 +561,7 @@ class _EmployeeCard extends StatelessWidget {
             controller: f.email,
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
-            style: const TextStyle(fontSize: 14),
+            style: const TextStyle(fontSize: 13),
             decoration: _decoration(hint: 'email@company.com'),
           ),
         ),
@@ -535,7 +570,7 @@ class _EmployeeCard extends StatelessWidget {
           child: TextField(
             controller: f.phone,
             keyboardType: TextInputType.phone,
-            style: const TextStyle(fontSize: 14),
+            style: const TextStyle(fontSize: 13),
             decoration: _decoration(hint: 'Phone number'),
           ),
         ),
@@ -552,21 +587,20 @@ class _EmployeeCard extends StatelessWidget {
     );
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _K.gray100),
-        boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           identity,
-          const Divider(height: 32, color: _K.gray100),
+          const Divider(height: 20, color: _K.gray100),
           if (loginMode) ...[
             loginFields,
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             loginButton,
           ] else ...[
             _Fields(
@@ -577,7 +611,7 @@ class _EmployeeCard extends StatelessWidget {
                   child: TextField(
                     controller: f.name,
                     textCapitalization: TextCapitalization.words,
-                    style: const TextStyle(fontSize: 14),
+                    style: const TextStyle(fontSize: 13),
                     decoration: _decoration(hint: 'Full Name'),
                   ),
                 ),
@@ -586,7 +620,7 @@ class _EmployeeCard extends StatelessWidget {
                   child: TextField(
                     controller: f.designation,
                     textCapitalization: TextCapitalization.words,
-                    style: const TextStyle(fontSize: 14),
+                    style: const TextStyle(fontSize: 13),
                     decoration: _decoration(hint: 'Designation'),
                   ),
                 ),
@@ -673,7 +707,7 @@ class _EmployeeCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
               child: _SaveButton(
@@ -683,15 +717,22 @@ class _EmployeeCard extends StatelessWidget {
                 onPressed: savingProfile ? null : onSaveProfile,
               ),
             ),
-            const Divider(height: 32, color: _K.gray100),
+            const Divider(height: 20, color: _K.gray100),
             const Text(
               'LOGIN / CONTACT',
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.5, color: _K.gray400),
+              style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: _K.gray400),
             ),
-            const SizedBox(height: 10),
-            loginFields,
-            const SizedBox(height: 12),
-            loginButton,
+            const SizedBox(height: 6),
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [Expanded(child: loginFields), const SizedBox(width: 10), loginButton],
+              )
+            else ...[
+              loginFields,
+              const SizedBox(height: 8),
+              loginButton,
+            ],
           ],
         ],
       ),
@@ -703,11 +744,11 @@ class _EmployeeCard extends StatelessWidget {
 
 InputDecoration _decoration({String? hint}) => InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 14, color: _K.gray400),
+      hintStyle: const TextStyle(fontSize: 13, color: _K.gray400),
       filled: true,
       fillColor: _K.gray50,
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: _K.gray200),
@@ -729,12 +770,12 @@ class _Fields extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = wide ? 2 : 1;
-        const gap = 16.0;
+        final cols = math.min(children.length, !wide ? 1 : (constraints.maxWidth >= 860 ? 4 : 2));
+        const gap = 10.0;
         final w = ((constraints.maxWidth - gap * (cols - 1)) / cols).floorToDouble();
         return Wrap(
           spacing: gap,
-          runSpacing: 12,
+          runSpacing: 8,
           children: [for (final c in children) SizedBox(width: w, child: c)],
         );
       },
@@ -759,13 +800,13 @@ class _Labeled extends StatelessWidget {
             Expanded(
               child: Text(
                 label.toUpperCase(),
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: _K.gray500),
+                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: _K.gray500),
               ),
             ),
             if (action != null) action!,
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         child,
       ],
     );
@@ -794,7 +835,7 @@ class _DateInput extends StatelessWidget {
       },
       child: InputDecorator(
         decoration: _decoration().copyWith(
-          contentPadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
+          contentPadding: const EdgeInsets.only(left: 10, top: 2, bottom: 2),
           suffixIcon: date == null
               ? const Icon(Icons.calendar_today_outlined, size: 16, color: _K.gray400)
               : IconButton(
@@ -805,7 +846,7 @@ class _DateInput extends StatelessWidget {
         ),
         child: Text(
           date == null ? 'Not set' : formatDDMMMYYYY(date),
-          style: TextStyle(fontSize: 14, color: date == null ? _K.gray400 : _K.gray800),
+          style: TextStyle(fontSize: 13, color: date == null ? _K.gray400 : _K.gray800),
         ),
       ),
     );
@@ -825,12 +866,13 @@ class _SaveButton extends StatelessWidget {
     return FilledButton.icon(
       style: FilledButton.styleFrom(
         backgroundColor: color,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
       ),
       onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+      icon: Icon(icon, size: 15),
+      label: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -846,18 +888,20 @@ class _Select extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: _K.gray50,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: _K.gray200),
       ),
+      alignment: Alignment.center,
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: options.any((o) => o.$1 == value) ? value : options.first.$1,
           isDense: true,
           borderRadius: BorderRadius.circular(12),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _K.gray700),
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: _K.gray700),
           items: [for (final (v, label) in options) DropdownMenuItem(value: v, child: Text(label))],
           onChanged: (v) {
             if (v != null) onChanged(v);

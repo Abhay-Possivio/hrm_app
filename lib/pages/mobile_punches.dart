@@ -4,7 +4,10 @@
 // their team's punches read only.
 //
 // Tabs: Flagged (with count) · Blocked · All, a date range (up to 62 days),
-// and a search. The web table becomes one card per punch.
+// and a search. The web table becomes one compact row per punch.
+//
+// Compact layout: one-line header · one card with tabs | dates | search (one row on wide screens)
+// and a row per punch (IN/OUT + time | who · where · flags | Accept / Reject / Trust phone).
 
 import 'dart:async';
 
@@ -29,6 +32,7 @@ class _K {
   static const gray700 = Color(0xFF374151);
   static const gray900 = Color(0xFF111827);
   static const indigo50 = Color(0xFFEEF2FF);
+  static const indigo100 = Color(0xFFE0E7FF);
   static const indigo500 = Color(0xFF6366F1);
   static const indigo600 = Color(0xFF4F46E5);
   static const emerald50 = Color(0xFFECFDF5);
@@ -242,192 +246,285 @@ class _MobilePunchesPageState extends State<MobilePunchesPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
-        builder: (context, constraints) => ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.all(constraints.maxWidth >= 640 ? 24 : 14),
-          children: [
-            // Title
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        builder: (context, constraints) {
+          final phone = constraints.maxWidth < 640;
+          final wide = constraints.maxWidth >= 900;
+          final tabs = SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.smartphone_rounded, size: 22, color: _K.indigo600),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              _hr ? 'Mobile Punches' : 'Team Mobile Punches',
-                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _K.gray900),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _hr
-                            ? 'Punches from the mobile app. Flagged punches count until you reject them.'
-                            : 'Punches your team made from the mobile app. HR reviews flagged punches.',
-                        style: const TextStyle(fontSize: 13, color: _K.gray500),
-                      ),
-                    ],
+                for (final (id, label) in _tabs) ...[
+                  _Chip(
+                    label: id == 'flagged' && data != null ? '$label ${data.flaggedCount}' : label,
+                    selected: _tab == id,
+                    onTap: () {
+                      if (_tab != id) _filter(() => _tab = id);
+                    },
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Refresh',
-                  style: IconButton.styleFrom(backgroundColor: Colors.white, side: const BorderSide(color: _K.gray200)),
-                  onPressed: _loading ? null : _load,
-                  icon: const Icon(Icons.refresh_rounded, color: _K.gray600),
-                ),
+                  const SizedBox(width: 6),
+                ],
               ],
             ),
-            if (widget.employeeId != null) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                decoration: BoxDecoration(color: _K.indigo50, borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.person_outline_rounded, size: 16, color: _K.indigo600),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        rows.isNotEmpty ? 'Showing ${rows.first.employeeName} only' : 'Showing one employee only',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _K.indigo600),
-                      ),
+          );
+          final from = _DateBox(label: 'From', date: _from, onTap: () => _pickDate(from: true));
+          final to = _DateBox(label: 'To', date: _to, onTap: () => _pickDate(from: false));
+          final search = widget.employeeId != null
+              ? null
+              : TextField(
+                  onChanged: _onSearch,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: InputDecoration(
+                    hintText: 'Search employee name or code...',
+                    hintStyle: const TextStyle(fontSize: 13, color: _K.gray400),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 17, color: _K.gray400),
+                    isDense: true,
+                    filled: true,
+                    fillColor: _K.gray50,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: _K.gray200),
                     ),
-                    TextButton(
-                      onPressed: () => context.go(_hr ? '/admin/mobile-punches' : '/team/mobile-punches'),
-                      child: const Text('Show everyone'),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: _K.indigo500),
                     ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
+                  ),
+                );
 
-            // Filters
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _K.gray100),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(phone ? 12 : 20),
+            children: [
+              // Title
+              Row(
                 children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final (id, label) in _tabs)
-                        ChoiceChip(
-                          label: Text(id == 'flagged' && data != null ? '$label (${data.flaggedCount})' : label),
-                          selected: _tab == id,
-                          selectedColor: _K.indigo50,
-                          labelStyle: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: _tab == id ? _K.indigo600 : _K.gray600,
-                          ),
-                          onSelected: (_) => _filter(() => _tab = id),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(child: _DateBox(label: 'From', date: _from, onTap: () => _pickDate(from: true))),
-                      const SizedBox(width: 8),
-                      Expanded(child: _DateBox(label: 'To', date: _to, onTap: () => _pickDate(from: false))),
-                    ],
-                  ),
-                  if (widget.employeeId == null) ...[
-                    const SizedBox(height: 10),
-                    TextField(
-                      onChanged: _onSearch,
-                      style: const TextStyle(fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: 'Search employee name or code...',
-                        hintStyle: const TextStyle(fontSize: 14, color: _K.gray400),
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18, color: _K.gray400),
-                        isDense: true,
-                        filled: true,
-                        fillColor: _K.gray50,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: _K.gray200),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: _K.indigo500),
-                        ),
-                      ),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: _K.indigo50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _K.indigo100),
                     ),
-                  ],
+                    child: const Icon(Icons.smartphone_rounded, size: 18, color: _K.indigo600),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            _hr ? 'Mobile Punches' : 'Team Mobile Punches',
+                            style: TextStyle(
+                                fontSize: phone ? 17 : 19,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                                color: _K.gray900),
+                          ),
+                        ),
+                        Text(
+                          _hr
+                              ? 'Punches from the mobile app. Flagged punches count until you reject them.'
+                              : 'Punches your team made from the mobile app. HR reviews flagged punches.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, height: 1.35, color: _K.gray500),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'Refresh',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: _K.gray200),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _loading ? null : _load,
+                    icon: const Icon(Icons.refresh_rounded, size: 18, color: _K.gray600),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: 14),
+              if (widget.employeeId != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+                  decoration: BoxDecoration(
+                    color: _K.indigo50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _K.indigo100),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.person_outline_rounded, size: 15, color: _K.indigo600),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          rows.isNotEmpty ? 'Showing ${rows.first.employeeName} only' : 'Showing one employee only',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _K.indigo600),
+                        ),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () => context.go(_hr ? '/admin/mobile-punches' : '/team/mobile-punches'),
+                        child: const Text('Show everyone', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
 
-            // List
-            if (_loading && rows.isEmpty)
-              const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator()))
-            else if (rows.isEmpty)
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 40),
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: _K.gray50,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: _K.gray100),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(_tab == 'flagged' ? Icons.verified_outlined : Icons.smartphone_outlined, size: 32, color: _K.gray400),
-                    const SizedBox(height: 8),
-                    Text(
-                      _tab == 'flagged' ? 'Nothing to review.' : 'No mobile punches here.',
-                      style: const TextStyle(fontSize: 13.5, color: _K.gray500),
+                    // Filters
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: wide
+                          ? Row(
+                              children: [
+                                Expanded(child: SizedBox(height: 30, child: tabs)),
+                                const SizedBox(width: 8),
+                                SizedBox(width: 150, child: from),
+                                const SizedBox(width: 6),
+                                SizedBox(width: 150, child: to),
+                                if (search != null) ...[const SizedBox(width: 8), SizedBox(width: 220, child: search)],
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(height: 30, child: tabs),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(child: from),
+                                    const SizedBox(width: 6),
+                                    Expanded(child: to),
+                                  ],
+                                ),
+                                if (search != null) ...[const SizedBox(height: 8), search],
+                              ],
+                            ),
                     ),
+                    if (_loading)
+                      const LinearProgressIndicator(minHeight: 2, color: _K.indigo600, backgroundColor: _K.indigo50)
+                    else
+                      const Divider(height: 1, thickness: 1, color: _K.gray100),
+
+                    // List
+                    if (rows.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Icon(_tab == 'flagged' ? Icons.verified_outlined : Icons.smartphone_outlined,
+                                size: 18, color: _K.gray400),
+                            const SizedBox(width: 10),
+                            Text(
+                              _loading
+                                  ? 'Loading...'
+                                  : _tab == 'flagged'
+                                      ? 'Nothing to review.'
+                                      : 'No mobile punches here.',
+                              style: const TextStyle(fontSize: 12.5, color: _K.gray500),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < rows.length; i++) ...[
+                        if (i > 0) const Divider(height: 1, thickness: 1, color: _K.gray100),
+                        _PunchCard(
+                          punch: rows[i],
+                          wide: wide,
+                          canReview: _hr && rows[i].canReview,
+                          onMap: rows[i].hasPoint ? () => _showMap(rows[i]) : null,
+                          onAction: (action) => _review(rows[i], action),
+                        ),
+                      ],
                   ],
                 ),
-              )
-            else ...[
-              if (_loading) const LinearProgressIndicator(minHeight: 2),
-              for (final p in rows)
-                _PunchCard(
-                  punch: p,
-                  canReview: _hr && p.canReview,
-                  onMap: p.hasPoint ? () => _showMap(p) : null,
-                  onAction: (action) => _review(p, action),
-                ),
+              ),
               if ((data?.count ?? 0) > _pageSize)
-                PaginationBar(
-                  page: _page,
-                  total: data!.count,
-                  pageSize: _pageSize,
-                  onPage: (p) {
-                    setState(() => _page = p);
-                    _load();
-                  },
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: PaginationBar(
+                    page: _page,
+                    total: data!.count,
+                    pageSize: _pageSize,
+                    onPage: (p) {
+                      setState(() => _page = p);
+                      _load();
+                    },
+                  ),
                 ),
             ],
-          ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(8),
+      side: BorderSide(color: selected ? _K.indigo100 : _K.gray200),
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? _K.indigo50 : Colors.white,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Text(label,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? _K.indigo600 : _K.gray600)),
+          ),
         ),
       ),
     );
   }
 }
 
+/// One punch as a compact row: IN/OUT + time | who, where, flags | review actions.
 class _PunchCard extends StatelessWidget {
-  const _PunchCard({required this.punch, required this.canReview, required this.onMap, required this.onAction});
+  const _PunchCard({
+    required this.punch,
+    required this.wide,
+    required this.canReview,
+    required this.onMap,
+    required this.onAction,
+  });
 
   final AdminMobilePunch punch;
+  final bool wide;
   final bool canReview;
   final VoidCallback? onMap;
   final ValueChanged<String> onAction;
@@ -439,160 +536,162 @@ class _PunchCard extends StatelessWidget {
     final day = parseDateOnly(p.timestamp);
     final blocked = p.result == 'BLOCKED';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _K.gray200),
+    final when = SizedBox(
+      width: 74,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _Tag(
+                text: p.punchType,
+                bg: isIn ? _K.emerald50 : _K.amber50,
+                fg: isIn ? _K.emerald700 : _K.amber700,
+                border: isIn ? _K.emerald200 : _K.amber200,
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(fmtWallTime(p.timestamp),
+              style: const TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w700, color: _K.gray900, fontFeatures: [FontFeature.tabularFigures()])),
+          if (day != null)
+            Text('${formatEEE(day)}, ${formatDDMMM(day)}', style: const TextStyle(fontSize: 10.5, color: _K.gray500)),
+        ],
       ),
+    );
+
+    final status = blocked
+        ? [_Tag(text: 'Blocked · ${p.blockLabel}', bg: _K.red50, fg: _K.red700, border: _K.red200)]
+        : p.flags.isNotEmpty
+            ? [for (final f in p.flagLabels) _Tag(text: f, bg: _K.amber50, fg: _K.amber700, border: _K.amber200)]
+            : const [_Tag(text: 'OK', bg: _K.emerald50, fg: _K.emerald700, border: _K.emerald200)];
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(p.employeeName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _K.gray900)),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text('${p.employeeCode} · ${p.branchName}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: _K.gray500)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 3),
+        // Where and which phone
+        Wrap(
+          spacing: 10,
+          runSpacing: 3,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: onMap,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.place_outlined, size: 13, color: onMap != null ? _K.indigo600 : _K.gray400),
+                  const SizedBox(width: 2),
+                  Text(
+                    p.locationName.isNotEmpty ? p.locationName : (onMap != null ? 'Show on map' : 'No location'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: onMap != null ? _K.indigo600 : _K.gray500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              '${p.distanceM != null ? '${p.distanceM} m from centre · ' : ''}±${p.accuracyM ?? '?'} m GPS',
+              style: const TextStyle(fontSize: 11, color: _K.gray500),
+            ),
+            if (p.phone != null && p.phone!.isNotEmpty)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.smartphone_rounded, size: 12, color: _K.gray400),
+                  const SizedBox(width: 2),
+                  Text(p.phone!, style: const TextStyle(fontSize: 11, color: _K.gray600)),
+                ],
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Wrap(spacing: 4, runSpacing: 4, children: status),
+        if (blocked && p.message.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(p.message, style: const TextStyle(fontSize: 11.5, color: _K.gray500)),
+          ),
+        if (p.review != 'NONE')
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(
+              '${p.review == 'ACCEPTED' ? 'Accepted' : 'Rejected'} by ${p.reviewedBy ?? 'HR'}'
+              '${p.reviewComment.isNotEmpty ? ' · ${p.reviewComment}' : ''}',
+              style: const TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: _K.gray500),
+            ),
+          ),
+      ],
+    );
+
+    // Actions (HR only)
+    final actions = !canReview
+        ? null
+        : Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (p.flags.contains('DIFFERENT_PHONE'))
+                _ActionButton(
+                  icon: Icons.verified_user_outlined,
+                  label: 'Trust phone',
+                  color: _K.indigo600,
+                  onTap: () => onAction('trust_phone'),
+                ),
+              _ActionButton(
+                icon: Icons.close_rounded,
+                label: 'Reject',
+                color: _K.red600,
+                onTap: () => onAction('reject'),
+              ),
+              _ActionButton(
+                icon: Icons.check_rounded,
+                label: 'Accept',
+                color: _K.emerald600,
+                onTap: () => onAction('accept'),
+              ),
+            ],
+          );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Who and when
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(p.employeeName, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: _K.gray900)),
-                    Text('${p.employeeCode} · ${p.branchName}', style: const TextStyle(fontSize: 12, color: _K.gray500)),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _Tag(
-                        text: p.punchType,
-                        bg: isIn ? _K.emerald50 : _K.amber50,
-                        fg: isIn ? _K.emerald700 : _K.amber700,
-                        border: isIn ? _K.emerald200 : _K.amber200,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(fmtWallTime(p.timestamp),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _K.gray900)),
-                    ],
-                  ),
-                  if (day != null)
-                    Text('${formatEEE(day)}, ${formatDDMMMYYYY(day)}', style: const TextStyle(fontSize: 11.5, color: _K.gray500)),
-                ],
-              ),
+              when,
+              const SizedBox(width: 10),
+              Expanded(child: details),
+              if (wide && actions != null) ...[const SizedBox(width: 10), actions],
             ],
           ),
-          const SizedBox(height: 10),
-
-          // Where and which phone
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: onMap,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.place_outlined, size: 15, color: onMap != null ? _K.indigo600 : _K.gray400),
-                    const SizedBox(width: 3),
-                    Text(
-                      p.locationName.isNotEmpty ? p.locationName : (onMap != null ? 'Show on map' : 'No location'),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: onMap != null ? _K.indigo600 : _K.gray500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '${p.distanceM != null ? '${p.distanceM} m from centre · ' : ''}±${p.accuracyM ?? '?'} m GPS',
-                style: const TextStyle(fontSize: 11.5, color: _K.gray500),
-              ),
-              if (p.phone != null && p.phone!.isNotEmpty)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.smartphone_rounded, size: 13, color: _K.gray400),
-                    const SizedBox(width: 3),
-                    Text(p.phone!, style: const TextStyle(fontSize: 11.5, color: _K.gray600)),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Status
-          if (blocked) ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _Tag(text: 'Blocked · ${p.blockLabel}', bg: _K.red50, fg: _K.red700, border: _K.red200),
-            ),
-            if (p.message.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(p.message, style: const TextStyle(fontSize: 12, color: _K.gray500)),
-              ),
-          ] else if (p.flags.isNotEmpty)
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [for (final f in p.flagLabels) _Tag(text: f, bg: _K.amber50, fg: _K.amber700, border: _K.amber200)],
-            )
-          else
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: _Tag(text: 'OK', bg: _K.emerald50, fg: _K.emerald700, border: _K.emerald200),
-            ),
-          if (p.review != 'NONE')
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                '${p.review == 'ACCEPTED' ? 'Accepted' : 'Rejected'} by ${p.reviewedBy ?? 'HR'}'
-                '${p.reviewComment.isNotEmpty ? ' · ${p.reviewComment}' : ''}',
-                style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: _K.gray500),
-              ),
-            ),
-
-          // Actions (HR only)
-          if (canReview) ...[
-            const SizedBox(height: 10),
-            const Divider(height: 1, color: _K.gray100),
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _ActionButton(
-                  icon: Icons.check_rounded,
-                  label: 'Accept',
-                  color: _K.emerald600,
-                  onTap: () => onAction('accept'),
-                ),
-                if (p.flags.contains('DIFFERENT_PHONE'))
-                  _ActionButton(
-                    icon: Icons.verified_user_outlined,
-                    label: 'Trust phone',
-                    color: _K.indigo600,
-                    onTap: () => onAction('trust_phone'),
-                  ),
-                _ActionButton(
-                  icon: Icons.close_rounded,
-                  label: 'Reject',
-                  color: _K.red600,
-                  onTap: () => onAction('reject'),
-                ),
-              ],
-            ),
+          if (!wide && actions != null) ...[
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerRight, child: actions),
           ],
         ],
       ),
@@ -696,11 +795,14 @@ class _ActionButton extends StatelessWidget {
         foregroundColor: color,
         side: BorderSide(color: color.withValues(alpha: 0.35)),
         visualDensity: VisualDensity.compact,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        minimumSize: const Size(0, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
       onPressed: onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+      icon: Icon(icon, size: 15),
+      label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -722,7 +824,7 @@ class _DateBox extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: _K.gray50,
             borderRadius: BorderRadius.circular(10),
@@ -730,10 +832,12 @@ class _DateBox extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Text('$label  ', style: const TextStyle(fontSize: 12, color: _K.gray500)),
+              Text('$label  ', style: const TextStyle(fontSize: 11.5, color: _K.gray500)),
               Expanded(
                 child: Text(formatDDMMMYYYY(date),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _K.gray900)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _K.gray900)),
               ),
               const Icon(Icons.calendar_today_outlined, size: 14, color: _K.gray400),
             ],
@@ -755,9 +859,9 @@ class _Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99), border: Border.all(color: border)),
-      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
+      child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg)),
     );
   }
 }

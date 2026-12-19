@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 
 import 'package:hrm_app/app/session.dart';
 import 'package:hrm_app/auth/auth_store.dart';
+import 'package:hrm_app/components/auth/change_password.dart';
 import 'package:hrm_app/components/documents/emp_documents.dart';
 import 'package:hrm_app/components/employees/empmobile_tab.dart';
 import 'package:hrm_app/components/employees/empshift_form.dart';
@@ -404,6 +405,22 @@ class _AdminEmployeePageState extends State<AdminEmployeePage> {
       failure: 'Failed to revoke access.',
       success: 'Portal access revoked',
     );
+  }
+
+  /// Password reset by email is off: HR sets a new portal password and gives it to the employee.
+  Future<void> _setPortalPassword() async {
+    final e = _employee;
+    if (e == null) return;
+    final ok = await showSetPasswordSheet(
+      context,
+      who: '${e.name} (${e.employeeCode})',
+      onSave: (pw) async {
+        final username = (e.portalUsername ?? '').replaceFirst(RegExp(r'^c\d+__'), '');
+        await employeeService.createPortalAccess(
+            widget.employeeId, {'username': username.isNotEmpty ? username : (e.email ?? ''), 'password': pw});
+      },
+    );
+    if (ok && mounted) showToast(context, 'Password updated. Give it to the employee privately.');
   }
 
   Future<void> _promote() async {
@@ -1014,12 +1031,23 @@ class _AdminEmployeePageState extends State<AdminEmployeePage> {
                         style: const TextStyle(fontSize: 12, color: _K.gray500),
                       )
                     : const Text(
-                        'Saving an email creates a login, with the employee code as the first password.',
+                        'Saving an email creates a portal login with a random first password. It is shown once, '
+                        'so give it to the employee privately.',
                         style: _T.subtitle,
                       ),
               ],
             ),
           ),
+          if (e.portalEnabled)
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: _K.indigo600,
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              onPressed: _saving ? null : _setPortalPassword,
+              child: const Text('Set password'),
+            ),
           if (e.portalEnabled)
             TextButton(
               style: TextButton.styleFrom(

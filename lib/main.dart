@@ -15,7 +15,7 @@ Future<void> main() async {
   final authStore = AuthStore();
 
   // When a token refresh fails, log out; the router then shows /login.
-  onSessionExpired = authStore.logout;
+  onSessionExpired = () => authStore.logout(expired: true);
 
   // Restore the session if saved tokens are still valid (Bootstrap in main.tsx).
   if (tokenService.getAccess() != null) {

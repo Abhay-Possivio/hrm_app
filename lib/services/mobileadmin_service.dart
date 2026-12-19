@@ -167,6 +167,8 @@ class EmployeeMobile {
     required this.companyEnabled,
     required this.companyDefaultRadiusM,
     required this.companyEarliestBeforeShiftMin,
+    this.inLocation,
+    this.outLocation,
   });
 
   final int employeeId;
@@ -174,6 +176,12 @@ class EmployeeMobile {
 
   /// ZONE or ANYWHERE.
   final String mode;
+
+  /// Anywhere mode: where the day's first clock-in must be (null = anywhere).
+  final AdminLocation? inLocation;
+
+  /// Anywhere mode: where clock-outs must be (null = anywhere).
+  final AdminLocation? outLocation;
   final bool liveTracking;
   final int? earliestBeforeShiftMin;
   final bool noticeAccepted;
@@ -201,6 +209,8 @@ class EmployeeMobile {
         companyEnabled: companyEnabled,
         companyDefaultRadiusM: companyDefaultRadiusM,
         companyEarliestBeforeShiftMin: companyEarliestBeforeShiftMin,
+        inLocation: inLocation,
+        outLocation: outLocation,
       );
 
   factory EmployeeMobile.fromJson(Map<String, dynamic> j) {
@@ -220,6 +230,8 @@ class EmployeeMobile {
       companyEnabled: _bool(c['enabled']),
       companyDefaultRadiusM: _int(c['default_radius_m'], 100),
       companyEarliestBeforeShiftMin: _intOrNull(c['earliest_before_shift_min']),
+      inLocation: j['in_location'] is Map ? AdminLocation.fromJson(_map(j['in_location'])) : null,
+      outLocation: j['out_location'] is Map ? AdminLocation.fromJson(_map(j['out_location'])) : null,
     );
   }
 }
@@ -361,6 +373,7 @@ class LivePoint {
     required this.accuracyM,
     required this.battery,
     required this.minutesAgo,
+    this.source = 'LIVE',
   });
 
   final double lat;
@@ -369,6 +382,11 @@ class LivePoint {
   final int? accuracyM;
   final int? battery;
   final int minutesAgo;
+
+  /// LIVE (a live-location update) or PUNCH (the clock-in position, no live update yet).
+  final String source;
+
+  bool get fromPunch => source == 'PUNCH';
 }
 
 class LiveEmployee {
@@ -379,6 +397,7 @@ class LiveEmployee {
     required this.branchName,
     required this.clockedIn,
     required this.lastPoint,
+    this.mode = 'ZONE',
   });
 
   final int employeeId;
@@ -388,6 +407,9 @@ class LiveEmployee {
   final bool clockedIn;
   final LivePoint? lastPoint;
 
+  /// ZONE or ANYWHERE (field staff).
+  final String mode;
+
   factory LiveEmployee.fromJson(Map<String, dynamic> j) {
     final p = j['last_point'] is Map ? _map(j['last_point']) : null;
     return LiveEmployee(
@@ -396,6 +418,7 @@ class LiveEmployee {
       employeeName: _str(j['employee_name']),
       branchName: _str(j['branch_name']),
       clockedIn: _bool(j['clocked_in']),
+      mode: _str(j['mode']).isEmpty ? 'ZONE' : _str(j['mode']),
       lastPoint: p == null
           ? null
           : LivePoint(
@@ -405,6 +428,7 @@ class LiveEmployee {
               accuracyM: _intOrNull(p['accuracy_m']),
               battery: _intOrNull(p['battery']),
               minutesAgo: _int(p['minutes_ago']),
+              source: _str(p['source']).isEmpty ? 'LIVE' : _str(p['source']),
             ),
     );
   }
@@ -427,19 +451,40 @@ class EmployeeRoute {
     required this.points,
     required this.punches,
     required this.locations,
+    this.roles = const {},
+    this.mode = 'ZONE',
   });
 
   final String date;
 
-  /// (lat, lng, time) in time order.
-  final List<({double lat, double lng, String t})> points;
+  /// (lat, lng, time, accuracy, rough) in time order. Rough readings (weak GPS) are not drawn.
+  final List<({double lat, double lng, String t, int? accuracyM, bool rough})> points;
   final List<RouteStop> punches;
   final List<AdminLocation> locations;
+
+  /// Location id → "Clock-in place" / "Clock-out place" (Anywhere mode).
+  final Map<int, String> roles;
+
+  /// ZONE or ANYWHERE.
+  final String mode;
+
+  /// The points drawn on the map.
+  List<({double lat, double lng, String t, int? accuracyM, bool rough})> get drawn => [
+        for (final p in points)
+          if (!p.rough) p,
+      ];
 
   factory EmployeeRoute.fromJson(Map<String, dynamic> j) => EmployeeRoute(
         date: _str(j['date']),
         points: [
-          for (final p in _list(j['points'])) (lat: _double(p['lat']), lng: _double(p['lng']), t: _str(p['t'])),
+          for (final p in _list(j['points']))
+            (
+              lat: _double(p['lat']),
+              lng: _double(p['lng']),
+              t: _str(p['t']),
+              accuracyM: _intOrNull(p['accuracy_m']),
+              rough: p['rough'] == true,
+            ),
         ],
         punches: [
           for (final p in _list(j['punches']))
@@ -452,6 +497,11 @@ class EmployeeRoute {
             ),
         ],
         locations: [for (final l in _list(j['locations'])) AdminLocation.fromJson(l)],
+        roles: {
+          for (final l in _list(j['locations']))
+            if (_str(l['role']).isNotEmpty) _int(l['id']): _str(l['role']),
+        },
+        mode: _str(j['mode']).isEmpty ? 'ZONE' : _str(j['mode']),
       );
 }
 

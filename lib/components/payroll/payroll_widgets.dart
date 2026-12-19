@@ -8,7 +8,10 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import 'package:hrm_app/app/session.dart';
+import 'package:hrm_app/auth/auth_store.dart';
 import 'package:hrm_app/components/ui/form_fields.dart';
 import 'package:hrm_app/services/employee_service.dart';
 import 'package:hrm_app/services/payroll_service.dart';
@@ -82,7 +85,8 @@ class PayrollNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final suspended = context.select<AuthStore, bool>((s) => s.user?.payrollSuspended ?? false);
+    final tabs = Container(
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: PayColors.gray200))),
       child: Row(
         children: [
@@ -125,6 +129,57 @@ class PayrollNav extends StatelessWidget {
             ),
             onPressed: () => context.go('/admin/payroll/settings'),
             icon: const Icon(Icons.tune_rounded, size: 18, color: PayColors.gray700),
+          ),
+        ],
+      ),
+    );
+    if (!suspended) return tabs;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PayrollSuspendedNote(
+          title: 'Payroll is suspended.',
+          text: 'You can view and download everything, but changes are paused until your provider resumes it. '
+              'Your data and settings are kept.',
+        ),
+        const SizedBox(height: 10),
+        tabs,
+      ],
+    );
+  }
+}
+
+/// Amber note shown while the provider has paused payroll for the company.
+class PayrollSuspendedNote extends StatelessWidget {
+  const PayrollSuspendedNote({super.key, this.title, required this.text});
+
+  final String? title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: PayColors.amber50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: PayColors.amber200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.pause_circle_outline_rounded, size: 20, color: PayColors.amber700),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: const TextStyle(fontSize: 13, height: 1.45, color: PayColors.amber800),
+                children: [
+                  if (title != null) TextSpan(text: '$title ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  TextSpan(text: text),
+                ],
+              ),
+            ),
           ),
         ],
       ),

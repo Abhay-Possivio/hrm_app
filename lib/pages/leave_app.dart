@@ -131,6 +131,10 @@ class LeaveApplicationPage extends StatefulWidget {
 class _LeaveApplicationPageState extends State<LeaveApplicationPage> with WidgetsBindingObserver {
   List<LeaveType> _types = const [];
   List<LeaveRequest> _requests = const [];
+
+  /// Days left per leave type (Leave Settings); empty when nothing has a limit.
+  List<LeaveTypeBalance> _balances = const [];
+  int? _cancellingId;
   bool _loading = true;
   String? _error;
   String _filter = 'ALL';
@@ -165,6 +169,11 @@ class _LeaveApplicationPageState extends State<LeaveApplicationPage> with Widget
         _requests = results[1] as List<LeaveRequest>;
         _error = null;
       });
+      leaveService.fetchBalances().then((b) {
+        if (mounted) setState(() => _balances = b);
+      }).catchError((_) {
+        if (mounted) setState(() => _balances = const []);
+      });
     } catch (_) {
       // Keep what's shown; the banner offers a retry.
       if (mounted) setState(() => _error = 'Could not load your leave requests.');
@@ -182,7 +191,7 @@ class _LeaveApplicationPageState extends State<LeaveApplicationPage> with Widget
       constraints: const BoxConstraints(maxWidth: 560),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       clipBehavior: Clip.antiAlias,
-      builder: (_) => _ApplyForm(types: _types, draft: draft),
+      builder: (_) => _ApplyForm(types: _types, draft: draft, balances: _balances),
     );
     if (submitted == true) {
       setState(() => _filter = 'ALL');
@@ -204,6 +213,38 @@ class _LeaveApplicationPageState extends State<LeaveApplicationPage> with Widget
       end: req.endDate,
       reason: req.reason.isNotEmpty ? '[Reapplied] ${req.reason}' : '',
     ));
+  }
+
+  /// The employee withdraws their own request while it is still waiting.
+  Future<void> _cancel(LeaveRequest req) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Cancel this request?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        content: Text('${req.leaveTypeName}, ${_rangeText(req.startDate, req.endDate)}.',
+            style: const TextStyle(fontSize: 14, color: _K.gray700)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Keep it')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _K.red600),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Cancel request'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _cancellingId = req.id);
+    try {
+      await leaveService.cancelLeaveRequest(req.id);
+      if (!mounted) return;
+      showToast(context, 'Leave request cancelled.');
+      await _load();
+    } catch (err) {
+      if (mounted) showToast(context, apiError(err, 'Could not cancel the request.'), error: true);
+    } finally {
+      if (mounted) setState(() => _cancellingId = null);
+    }
   }
 
   void _toggleFilter(String status) => setState(() => _filter = _filter == status ? 'ALL' : status);
@@ -293,6 +334,7 @@ class _LeaveApplicationPageState extends State<LeaveApplicationPage> with Widget
                 ),
               ],
             ),
+            if (_balances.any((b) => b.balance != null)) _DaysLeftCard(balances: _balances, columns: md ? 5 : (sm ? 3 : 2)),
             _historyCard(
               visible: visible,
               counts: {'ALL': _requests.length, 'PENDING': pending, 'APPROVED': approved, 'DECLINED': declined},
@@ -404,6 +446,8 @@ class _LeaveApplicationPageState extends State<LeaveApplicationPage> with Widget
                               request: visible[i],
                               wide: wide,
                               onReapply: () => _reapply(visible[i]),
+                              cancelling: _cancellingId == visible[i].id,
+                              onCancel: () => _cancel(visible[i]),
                             ),
                           ],
                         ],
@@ -560,11 +604,20 @@ class _StatCard extends StatelessWidget {
 // ── History ─────────────────────────────────────────────────────────────────
 
 class _RequestCard extends StatefulWidget {
-  const _RequestCard({super.key, required this.request, required this.wide, required this.onReapply});
+  const _RequestCard({
+    super.key,
+    required this.request,
+    required this.wide,
+    required this.onReapply,
+    required this.onCancel,
+    this.cancelling = false,
+  });
 
   final LeaveRequest request;
   final bool wide;
   final VoidCallback onReapply;
+  final VoidCallback onCancel;
+  final bool cancelling;
 
   @override
   State<_RequestCard> createState() => _RequestCardState();
@@ -586,6 +639,7 @@ class _RequestCardState extends State<_RequestCard> {
     final tlComment = (r.tlComment != null && r.tlComment!.isNotEmpty) ? r.tlComment : null;
     final longText = r.reason.length > 90 || (tlComment?.length ?? 0) > 90 || r.hrComment.length > 90;
     final maxLines = _expanded ? null : 2;
+    final waiting = r.status == 'PENDING' || r.status == 'TL_APPROVED';
 
     final summary = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -689,7 +743,7 @@ class _RequestCardState extends State<_RequestCard> {
               maxLines: maxLines,
             ),
           ],
-          if (longText || r.status == 'DECLINED') ...[
+          if (longText || r.status == 'DECLINED' || waiting) ...[
             const SizedBox(height: 8),
             Row(
               children: [
@@ -699,6 +753,19 @@ class _RequestCardState extends State<_RequestCard> {
                     onTap: () => setState(() => _expanded = !_expanded),
                   ),
                 const Spacer(),
+                if (waiting)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: _K.red600,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: widget.cancelling ? null : widget.onCancel,
+                    child: Text(widget.cancelling ? 'Cancelling...' : 'Cancel request'),
+                  ),
                 if (r.status == 'DECLINED')
                   TextButton.icon(
                     style: TextButton.styleFrom(
@@ -742,6 +809,75 @@ class _RequestCardState extends State<_RequestCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [summary, const SizedBox(height: 10), details],
               ),
+      ),
+    );
+  }
+}
+
+/// Days left of each leave type that has a limit (Leave Settings).
+class _DaysLeftCard extends StatelessWidget {
+  const _DaysLeftCard({required this.balances, required this.columns});
+
+  final List<LeaveTypeBalance> balances;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) {
+    final limited = [for (final b in balances) if (b.balance != null) b];
+    return _Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _CardHeader(icon: Icons.event_available_outlined, tone: _emerald, title: 'Days left'),
+          const SizedBox(height: 12),
+          _Grid(
+            columns: columns,
+            gap: 10,
+            children: [
+              for (final b in limited) _dayTile(b),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dayTile(LeaveTypeBalance b) {
+    final bal = b.balance!;
+    final left = bal.remaining < 0 ? 0.0 : bal.remaining;
+    final detail = bal.rule == 'accrual'
+        ? 'earned ${fmtLeaveDays(bal.entitled)}, used ${fmtLeaveDays(bal.used)}'
+        : 'of ${fmtLeaveDays(bal.entitled)}${bal.year != null ? ' in ${bal.year}' : ''}, used ${fmtLeaveDays(bal.used)}';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _K.gray50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _K.gray100),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(b.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _K.gray600)),
+          const SizedBox(height: 2),
+          Text(fmtLeaveDays(left),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: _K.gray900)),
+          Text(
+            '$detail${bal.pending > 0 ? ', ${fmtLeaveDays(bal.pending)} pending' : ''}',
+            style: const TextStyle(fontSize: 11, height: 1.3, color: _K.gray500),
+          ),
+          if (bal.overCarryLimit > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${fmtLeaveDays(bal.overCarryLimit)} days are above the carry-forward limit: HR will plan them with you.',
+                style: const TextStyle(fontSize: 11, height: 1.3, color: _K.amber700),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -881,10 +1017,23 @@ class _FilterChip extends StatelessWidget {
 // ── Application form ────────────────────────────────────────────────────────
 
 class _ApplyForm extends StatefulWidget {
-  const _ApplyForm({required this.types, required this.draft});
+  const _ApplyForm({required this.types, required this.draft, this.balances = const []});
 
   final List<LeaveType> types;
   final _Draft draft;
+
+  /// Days left per type, shown next to each type's name.
+  final List<LeaveTypeBalance> balances;
+
+  String typeLabel(LeaveType t) {
+    for (final b in balances) {
+      if (b.id == t.id && b.balance != null) {
+        final left = b.balance!.remaining < 0 ? 0.0 : b.balance!.remaining;
+        return '${t.name} (${fmtLeaveDays(left)} days left)';
+      }
+    }
+    return t.name;
+  }
 
   @override
   State<_ApplyForm> createState() => _ApplyFormState();
@@ -1045,7 +1194,7 @@ class _ApplyFormState extends State<_ApplyForm> {
                     decoration: _decoration(error: _typeError),
                     items: [
                       for (final t in widget.types)
-                        DropdownMenuItem(value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: t.id, child: Text(widget.typeLabel(t), overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (v) => setState(() {
                       _type = v;

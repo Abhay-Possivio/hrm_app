@@ -300,10 +300,10 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                   autofillHints: const [AutofillHints.password],
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _handleLogin(),
-                  labelTrailing: _HoverLink(
-                    text: 'Forgot password?',
-                    tooltip: 'Recover your account',
-                    onTap: () => context.push('/forgot-password'),
+                  // Password reset by email is off: HR sets a new password instead.
+                  labelTrailing: const Text(
+                    'Forgot it? Ask your HR team.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
                   ),
                   suffix: Padding(
                     padding: const EdgeInsets.only(right: 4),
@@ -505,49 +505,6 @@ class _AuthFieldState extends State<_AuthField> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// "Forgot password?" link with the hover color change.
-class _HoverLink extends StatefulWidget {
-  const _HoverLink({required this.text, required this.tooltip, required this.onTap});
-
-  final String text;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  State<_HoverLink> createState() => _HoverLinkState();
-}
-
-class _HoverLinkState extends State<_HoverLink> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: widget.tooltip,
-      child: Semantics(
-        link: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: GestureDetector(
-            onTap: widget.onTap,
-            child: AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 150),
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: _hover ? _C.brandDeep : _C.brand,
-              ),
-              child: Text(widget.text),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

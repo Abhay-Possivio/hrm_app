@@ -60,6 +60,10 @@ class _K {
   static const red500 = Color(0xFFEF4444);
   static const red600 = Color(0xFFDC2626);
   static const red700 = Color(0xFFB91C1C);
+  static const violet50 = Color(0xFFF5F3FF);
+  static const violet200 = Color(0xFFDDD6FE);
+  static const violet500 = Color(0xFF8B5CF6);
+  static const violet600 = Color(0xFF7C3AED);
 }
 
 class _T {
@@ -112,7 +116,7 @@ String _exact(String? iso) {
 
 // ── Status ──────────────────────────────────────────────────────────────────
 
-enum _State { online, offline, networkError, disabled }
+enum _State { action, online, offline, networkError, disabled }
 
 class _Status {
   const _Status(this.state, this.label, this.bg, this.border, this.fg, this.dot, {this.live = false});
@@ -131,7 +135,20 @@ const _offline = _Status(_State.offline, 'Offline', _K.amber50, _K.amber200, _K.
 const _networkError = _Status(_State.networkError, 'Network error', _K.red50, _K.red200, _K.red600, _K.red500);
 const _disabled = _Status(_State.disabled, 'Disabled', _K.gray100, _K.gray200, _K.gray500, _K.gray400);
 
+// Devices that need HR (confirmation, address alerts). The chip counts them together.
+const _needsAction = _Status(_State.action, 'Needs action', _K.violet50, _K.violet200, _K.violet600, _K.violet500);
+const _securityAlert = _Status(_State.action, 'Security alert', _K.red50, _K.red200, _K.red600, _K.red500, live: true);
+const _checkAddress = _Status(_State.action, 'Check address', _K.amber50, _K.amber200, _K.amber600, _K.amber500, live: true);
+const _rejected = _Status(_State.action, 'Rejected', _K.red50, _K.red200, _K.red600, _K.red500);
+const _confirmDevice = _Status(_State.action, 'Confirm device', _K.violet50, _K.violet200, _K.violet600, _K.violet500, live: true);
+const _waitingDevice = _Status(_State.action, 'Waiting for device', _K.violet50, _K.violet200, _K.violet600, _K.violet500);
+
 _Status _statusOf(Device d) {
+  final alert = d.alert?.type;
+  if (alert == 'CONFLICT') return _securityAlert;
+  if (alert == 'HELD') return _checkAddress;
+  if (d.connectionType == 'ADMS' && d.approvalStatus == 'REJECTED') return _rejected;
+  if (d.waitingForConfirmation) return d.firstContactAt != null ? _confirmDevice : _waitingDevice;
   if (!d.isActive) return _disabled;
   // Seen (heartbeat, punch or poll) within the last 2 minutes = online.
   final seen = _serverTime(d.lastSeenAt);
@@ -229,6 +246,236 @@ class _DeviceFleetPageState extends State<DeviceFleetPage> with WidgetsBindingOb
     } finally {
       if (!silent && mounted) setState(() => _loading = false);
     }
+  }
+
+  // ── Confirmation and address alerts ──
+
+  int? _approving;
+
+  Future<void> _approval(Device d, String action, {String? ip}) async {
+    setState(() => _approving = d.id);
+    try {
+      final message = await setDeviceApproval(d.id, action, ip: ip);
+      if (!mounted) return;
+      showToast(context, message.isEmpty ? 'Device updated' : message);
+      _load(silent: true);
+    } catch (err) {
+      if (mounted) showToast(context, apiError(err, 'Could not update the device'), error: true);
+    } finally {
+      if (mounted) setState(() => _approving = null);
+    }
+  }
+
+  Future<void> _reject(Device d) async {
+    final ok = await _confirm(
+      title: 'Reject this device?',
+      message: 'Anything calling in with this serial number will be refused. Do this if the device is not yours or '
+          'you did not set it up. You can register it again later.',
+      action: 'Reject device',
+      destructive: true,
+    );
+    if (ok) _approval(d, 'reject');
+  }
+
+  /// "12 Oct, 09:41 AM"
+  String _when(String? iso) {
+    final d = _serverTime(iso);
+    return d == null ? '' : '${d.day} ${_months[d.month - 1]}, ${_hhmm(d)}';
+  }
+
+  List<Widget> _approvalCards({required bool canManage}) {
+    final waiting = [for (final d in _devices) if (d.waitingForConfirmation) d];
+    final alerts = [for (final d in _devices) if (d.approvalStatus == 'CONFIRMED' && d.alert != null) d];
+    final blocked = [for (final d in _devices) if (d.blockedIps.isNotEmpty) d];
+    return [
+      if (waiting.isNotEmpty) _waitingCard(waiting, canManage),
+      for (final d in alerts) _alertCard(d, canManage),
+      if (canManage)
+        for (final d in blocked)
+          _NoteCard(
+            tone: _gray,
+            icon: Icons.block_outlined,
+            text: Text(
+              '${_deviceName(d)}: ${d.blockedIps.length} blocked address${d.blockedIps.length > 1 ? 'es' : ''} '
+              '(${d.blockedIps.join(', ')}).',
+              style: _T.meta,
+            ),
+            actions: [
+              _NoteButton(
+                label: 'Allow again',
+                busy: _approving == d.id,
+                onTap: () => _approval(d, 'unblock'),
+              ),
+            ],
+          ),
+    ];
+  }
+
+  Widget _waitingCard(List<Device> waiting, bool canManage) {
+    return _NoteCard(
+      tone: _violet,
+      icon: Icons.verified_user_outlined,
+      text: const Text.rich(
+        TextSpan(
+          style: _T.meta,
+          children: [
+            TextSpan(text: 'Confirm new devices\n', style: TextStyle(fontWeight: FontWeight.w700, color: _K.gray900)),
+            TextSpan(
+                text: 'A new device sends nothing to attendance until you confirm it is yours. Check that it called in '
+                    'when you set it up, from your office internet. Its stored punches are fetched after you confirm, '
+                    'so nothing is lost.'),
+          ],
+        ),
+      ),
+      below: [
+        for (final d in waiting)
+          Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _K.violet200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: _deviceName(d), style: _T.title),
+                    TextSpan(
+                        text: '  SN ${d.deviceCode}',
+                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: _K.gray500)),
+                  ]),
+                ),
+                const SizedBox(height: 4),
+                if (d.firstContactAt == null)
+                  const Text('Not called in yet. Set the server address on the device; it appears here within a minute.',
+                      style: _T.subtitle)
+                else ...[
+                  Text('First called in: ${_when(d.firstContactAt)}', style: _T.meta),
+                  Text(
+                    'From internet address: ${d.firstContactIp.isEmpty ? 'unknown' : d.firstContactIp}'
+                    '${d.lastContactIp.isNotEmpty && d.lastContactIp != d.firstContactIp ? ', now ${d.lastContactIp}' : ''}',
+                    style: _T.meta,
+                  ),
+                  if ('${d.reported['firmware'] ?? ''}'.isNotEmpty)
+                    Text('Firmware: ${d.reported['firmware']}', style: _T.meta),
+                  if ('${d.reported['user_count'] ?? ''}'.isNotEmpty)
+                    Text(
+                      'Users on device: ${d.reported['user_count']}'
+                      '${'${d.reported['fp_count'] ?? ''}'.isNotEmpty ? ' · fingerprints ${d.reported['fp_count']}' : ''}',
+                      style: _T.meta,
+                    ),
+                  if ((d.branchName ?? '').isNotEmpty) Text('Branch: ${d.branchName}', style: _T.meta),
+                ],
+                if (d.lastContactIp.isNotEmpty && d.firstContactIp.isNotEmpty && d.lastContactIp != d.firstContactIp)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text(
+                      'It called in from two different internet addresses. Make sure both are yours before confirming.',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _K.amber600),
+                    ),
+                  ),
+                if (canManage && d.firstContactAt != null) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _NoteButton(
+                        label: 'Not mine',
+                        icon: Icons.gpp_bad_outlined,
+                        color: _K.red600,
+                        busy: _approving == d.id,
+                        onTap: () => _reject(d),
+                      ),
+                      _NoteButton(
+                        label: 'Confirm device',
+                        icon: Icons.verified_user_outlined,
+                        filled: _K.violet600,
+                        busy: _approving == d.id,
+                        onTap: () => _approval(d, 'confirm'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _alertCard(Device d, bool canManage) {
+    final a = d.alert!;
+    final busy = _approving == d.id;
+    final name = _deviceName(d);
+    if (a.type == 'CONFLICT') {
+      return _NoteCard(
+        tone: _redTone,
+        icon: Icons.gpp_maybe_outlined,
+        text: Text.rich(
+          TextSpan(
+            style: _T.meta,
+            children: [
+              TextSpan(
+                  text: 'Security alert: $name (SN ${d.deviceCode})\n',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: _K.gray900)),
+              TextSpan(
+                text: "Two internet addresses used this device's serial number at the same time (since "
+                    '${_when(a.since)}). Only one can be your device. Punches from ${a.otherIp} are being refused '
+                    'until you decide.'
+                    '${a.changedAt != null ? ' The device changed address on ${_when(a.changedAt)} (from ${a.previousIp} to ${a.newIp}). If that change was not yours, its punches are removed when you choose the real device.' : ''}',
+              ),
+            ],
+          ),
+        ),
+        actions: canManage
+            ? [
+                for (final ip in [a.trustedIp, a.otherIp])
+                  if (ip.isNotEmpty)
+                    _NoteButton(label: '$ip is my office', busy: busy, onTap: () => _approval(d, 'trust', ip: ip)),
+                _NoteButton(
+                  label: 'Both are ours (two internet lines)',
+                  color: _K.gray600,
+                  busy: busy,
+                  onTap: () => _approval(d, 'trust_both'),
+                ),
+              ]
+            : const [],
+      );
+    }
+    final held = a.type == 'HELD';
+    return _NoteCard(
+      tone: _amberTone,
+      icon: Icons.public_rounded,
+      text: Text(
+        held
+            ? '$name now connects from ${a.newIp} (before: ${a.previousIp}) since ${_when(a.since)}. Its punches are '
+                'held, not counted, until you check it. If your office internet changed, tap Accept: the held '
+                'punches are fetched from the device. If not, tap Not ours to block the new address.'
+            : '$name now connects from ${a.newIp} (before: ${a.previousIp}) since ${_when(a.changedAt)}. Punches '
+                'keep counting. This is normal when the office internet changes.',
+        style: _T.meta,
+      ),
+      actions: canManage
+          ? [
+              _NoteButton(
+                label: 'Not ours',
+                color: _K.red600,
+                busy: busy,
+                onTap: () => _approval(d, 'trust', ip: a.previousIp),
+              ),
+              _NoteButton(
+                label: held ? 'Accept' : "It's ours",
+                filled: _K.amber500,
+                busy: busy,
+                onTap: () => _approval(d, 'accept'),
+              ),
+            ]
+          : const [],
+    );
   }
 
   Future<void> _openForm([Device? device]) async {
@@ -355,7 +602,8 @@ class _DeviceFleetPageState extends State<DeviceFleetPage> with WidgetsBindingOb
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthStore>().user ?? const <String, dynamic>{};
-    final canProvision = user.isSuperuser || user['role'] == 'HR';
+    // Company admins and HR add devices and decide on confirmations and address alerts.
+    final canProvision = user.isSuperuser || user.isCompanyAdmin || user['role'] == 'HR';
 
     if (_loading && !_loadedOnce && _error == null) return const _PageSkeleton();
 
@@ -385,6 +633,7 @@ class _DeviceFleetPageState extends State<DeviceFleetPage> with WidgetsBindingOb
                 actionLabel: 'Retry',
                 onAction: _load,
               ),
+            ..._approvalCards(canManage: canProvision),
             _devicesCard(shown: shown, counts: counts, wide: lg, canProvision: canProvision),
           ];
 
@@ -678,7 +927,7 @@ class _StatusChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const order = [_online, _offline, _networkError, _disabled];
+    const order = [_needsAction, _online, _offline, _networkError, _disabled];
     final visible = [
       for (final s in order)
         if ((counts[s.state] ?? 0) > 0 || selected == s.state) s,
@@ -1235,6 +1484,125 @@ class _LinkButton extends StatelessWidget {
           child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _K.indigo600)),
         ),
       ),
+    );
+  }
+}
+// ── Confirmation and alert notes ────────────────────────────────────────────
+
+class _NoteTone {
+  const _NoteTone(this.bg, this.border, this.icon);
+
+  final Color bg;
+  final Color border;
+  final Color icon;
+}
+
+const _violet = _NoteTone(Color(0xFFF7F5FF), _K.violet200, _K.violet600);
+const _redTone = _NoteTone(Color(0xFFFEF6F6), _K.red200, _K.red600);
+const _amberTone = _NoteTone(_K.amber50, _K.amber200, _K.amber600);
+const _gray = _NoteTone(_K.gray50, _K.gray200, _K.gray500);
+
+/// A tinted card with an icon, text, optional buttons and extra content below.
+class _NoteCard extends StatelessWidget {
+  const _NoteCard({
+    required this.tone,
+    required this.icon,
+    required this.text,
+    this.actions = const [],
+    this.below = const [],
+  });
+
+  final _NoteTone tone;
+  final IconData icon;
+  final Widget text;
+  final List<Widget> actions;
+  final List<Widget> below;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(_cardRadius),
+        border: Border.all(color: tone.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: tone.icon),
+              const SizedBox(width: 10),
+              Expanded(child: text),
+            ],
+          ),
+          if (actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, left: 30),
+              child: Wrap(spacing: 8, runSpacing: 8, children: actions),
+            ),
+          ...below,
+        ],
+      ),
+    );
+  }
+}
+
+class _NoteButton extends StatelessWidget {
+  const _NoteButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.color = _K.gray900,
+    this.filled,
+    this.busy = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color color;
+
+  /// Filled background colour (white text); null = white outlined button.
+  final Color? filled;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+    const text = TextStyle(fontSize: 12, fontWeight: FontWeight.w700);
+    final child = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[Icon(icon, size: 15), const SizedBox(width: 5)],
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+      ],
+    );
+    if (filled != null) {
+      return FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: filled,
+          visualDensity: VisualDensity.compact,
+          shape: shape,
+          textStyle: text,
+        ),
+        onPressed: busy ? null : onTap,
+        child: child,
+      );
+    }
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: color,
+        side: const BorderSide(color: _K.gray200),
+        visualDensity: VisualDensity.compact,
+        shape: shape,
+        textStyle: text,
+      ),
+      onPressed: busy ? null : onTap,
+      child: child,
     );
   }
 }

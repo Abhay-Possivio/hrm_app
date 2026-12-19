@@ -25,9 +25,14 @@ const _queueKey = 'mobile_punch_queue_v1';
 enum PunchOutcomeKind { accepted, blocked, queued }
 
 class PunchOutcome {
-  const PunchOutcome(this.kind, this.message, {this.flagged = false, this.locationName = '', this.punchTime = ''});
+  const PunchOutcome(this.kind, this.message,
+      {this.flagged = false, this.locationName = '', this.punchTime = '', this.punchType = ''});
 
   final PunchOutcomeKind kind;
+
+  /// IN or OUT as the server recorded it: an IN while already clocked in (e.g. on the device) becomes
+  /// a clock-out, and a double tap gets the earlier punch back. Empty when queued offline.
+  final String punchType;
   final String message;
   final bool flagged;
   final String locationName;
@@ -181,6 +186,24 @@ class MobileController extends ChangeNotifier with WidgetsBindingObserver {
     return best;
   }
 
+  /// Anywhere mode with a fixed place: the day's first clock-in must be at the clock-in place,
+  /// clock-outs at the clock-out place. Other punches (back from a break) stay free.
+  WorkLocation? fixedPlace(String punchType) {
+    final c = config;
+    if (c == null || c.mode != 'ANYWHERE') return null;
+    if (punchType == 'OUT') return c.outLocation;
+    final firstOfDay = c.punchStatus.isEmpty || c.punchStatus == 'NO_PUNCH';
+    return firstOfDay ? c.inLocation : null;
+  }
+
+  /// Where the phone is relative to the fixed place of this punch, if there is one.
+  ZoneStatus? fixedStatus(String punchType, Position? fix) {
+    final loc = fixedPlace(punchType);
+    if (loc == null || fix == null) return null;
+    final d = distanceM(fix.latitude, fix.longitude, loc.latitude, loc.longitude);
+    return ZoneStatus(location: loc, distanceM: d, inside: insideZone(d, loc.radiusM, fix.accuracy));
+  }
+
   /// The zone rule applies to this punch type.
   bool zoneApplies(String punchType) {
     final c = config;
@@ -204,6 +227,16 @@ class MobileController extends ChangeNotifier with WidgetsBindingObserver {
     if (fix == null) return PunchGate(false, fixError ?? 'Finding your location…');
     if (fix.accuracy > c.maxAccuracyM) {
       return PunchGate(false, 'Weak GPS (±${fix.accuracy.round()} m). Move to an open area.');
+    }
+    final fixed = fixedPlace(punchType);
+    if (fixed != null) {
+      final what = punchType == 'OUT' ? 'clock-out' : 'clock-in';
+      if (!fixed.isActive) return PunchGate(false, 'Your $what location ${fixed.name} is switched off. Contact HR.');
+      final z = fixedStatus(punchType, fix)!;
+      if (!z.inside) {
+        return PunchGate(false,
+            'You are ${z.metresAway} m away from ${fixed.name}. You can only ${punchType == 'OUT' ? 'clock out' : 'clock in'} there.');
+      }
     }
     if (zoneApplies(punchType)) {
       if (c.locations.isEmpty) return const PunchGate(false, 'No work location is assigned to you. Contact HR.');
@@ -261,6 +294,7 @@ class MobileController extends ChangeNotifier with WidgetsBindingObserver {
       flagged: a.flagged,
       locationName: a.locationName,
       punchTime: a.punchTime,
+      punchType: a.punchType,
     );
   }
 

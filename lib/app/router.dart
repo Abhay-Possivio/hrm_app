@@ -18,6 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hrm_app/app/layout/app_shell.dart';
 import 'package:hrm_app/app/session.dart';
 import 'package:hrm_app/auth/auth_store.dart';
+import 'package:hrm_app/components/auth/change_password.dart';
 import 'package:hrm_app/components/mobile/mobile_banners.dart';
 import 'package:hrm_app/login.dart';
 import 'package:hrm_app/mobile/mobile_controller.dart';
@@ -26,6 +27,7 @@ import 'package:hrm_app/pages/admin_dash.dart';
 import 'package:hrm_app/pages/admin_emp.dart';
 import 'package:hrm_app/pages/admin_leave.dart';
 import 'package:hrm_app/pages/alerts.dart';
+import 'package:hrm_app/pages/assets.dart';
 import 'package:hrm_app/pages/attendance.dart';
 import 'package:hrm_app/pages/attend_settings.dart';
 import 'package:hrm_app/pages/audit_trail.dart';
@@ -47,17 +49,22 @@ import 'package:hrm_app/pages/emp_profile.dart';
 import 'package:hrm_app/pages/holiday_calendar.dart';
 import 'package:hrm_app/pages/leave_app.dart';
 import 'package:hrm_app/pages/leave_salary.dart';
+import 'package:hrm_app/pages/leave_settings.dart';
 import 'package:hrm_app/pages/legal/legal_page.dart';
 import 'package:hrm_app/pages/live_tracking.dart';
 import 'package:hrm_app/pages/mobile_punch.dart';
 import 'package:hrm_app/pages/mobile_punches.dart';
 import 'package:hrm_app/pages/mobile_setup.dart';
+import 'package:hrm_app/pages/my_account.dart';
+import 'package:hrm_app/pages/my_assets.dart';
 import 'package:hrm_app/pages/my_documents.dart';
+import 'package:hrm_app/pages/my_overtime.dart';
 import 'package:hrm_app/pages/my_payslips.dart';
 import 'package:hrm_app/pages/my_punches.dart';
 import 'package:hrm_app/pages/my_route.dart';
 import 'package:hrm_app/pages/my_salary.dart';
 import 'package:hrm_app/pages/overtime_approval.dart';
+import 'package:hrm_app/pages/overtime_requests.dart';
 import 'package:hrm_app/pages/pass_reset.dart';
 import 'package:hrm_app/pages/payroll_gratuity.dart';
 import 'package:hrm_app/pages/payroll_loans.dart';
@@ -75,6 +82,7 @@ import 'package:hrm_app/pages/teamleave_req.dart';
 import 'package:hrm_app/pages/teamlead_dash.dart';
 import 'package:hrm_app/pages/unsupported.dart';
 import 'package:hrm_app/pages/violations.dart';
+import 'package:hrm_app/services/portal_logins.dart';
 
 enum _Area { admin, portal }
 
@@ -128,12 +136,20 @@ final _screens = <_Screen>[
             initialTab: s.uri.queryParameters['tab'],
           ),
       backTo: '/admin/employees'),
-  _Screen('/admin/documents', 'Documents', _Area.admin, (s) => const ExpiringDocumentsPage()),
+  _Screen('/admin/documents', 'Documents', _Area.admin, (s) => ExpiringDocumentsPage(
+        key: ValueKey('docs-${s.uri.query}'),
+        view: s.uri.queryParameters['view'],
+        employeeId: int.tryParse(s.uri.queryParameters['employee'] ?? ''),
+      )),
+  _Screen('/admin/assets', 'Assets', _Area.admin, (s) => const AssetsPage()),
   _Screen('/admin/attendance', 'Attendance', _Area.admin, (s) => const AttendancePage()),
   _Screen('/admin/attendance/settings', 'Configuration', _Area.admin, (s) => const AttendanceSettingsPage()),
   _Screen('/admin/leaves', 'Leave Management', _Area.admin, (s) => const AdminLeavePage()),
+  _Screen('/admin/leaves/settings', 'Leave Settings', _Area.admin, (s) => const LeaveSettingsPage()),
   _Screen('/admin/corrections', 'Corrections', _Area.admin, (s) => const CorrectionsReviewPage(scope: 'all')),
   _Screen('/admin/overtime', 'Overtime Approval', _Area.admin, (s) => const OvertimeApprovalPage()),
+  _Screen('/admin/overtime/requests', 'Overtime Requests', _Area.admin,
+      (s) => const OvertimeRequestsPage(key: ValueKey('ot-all'), scope: 'all')),
   _Screen('/admin/holidays', 'Holidays', _Area.admin, (s) => const HolidayCalendarPage()),
   _Screen('/admin/violations', 'Violations', _Area.admin, (s) => const ViolationsPage()),
   _Screen('/admin/mobile-punches', 'Mobile Punches', _Area.admin,
@@ -181,6 +197,7 @@ final _screens = <_Screen>[
   _Screen('/admin/branches', 'Branches', _Area.admin, (s) => const BranchesPage()),
   _Screen('/admin/users', 'Access Control', _Area.admin, (s) => const AccessControlPage()),
   _Screen('/audit', 'Audit Trail', _Area.admin, (s) => const AuditTrailPage()),
+  _Screen('/account', 'My Account', _Area.admin, (s) => const MyAccountPage()),
 
   // Employee portal (any signed-in user)
   _Screen('/portal/dashboard', 'My Dashboard', _Area.portal, (s) => _employeeDashboard()),
@@ -189,6 +206,8 @@ final _screens = <_Screen>[
   _Screen('/portal/alerts', 'Alerts & Messages', _Area.portal, (s) => const AlertsPage()),
   _Screen('/portal/profile', 'My Profile', _Area.portal, (s) => const EmployeeProfilePage()),
   _Screen('/portal/documents', 'My Documents', _Area.portal, (s) => const MyDocumentsPage()),
+  _Screen('/portal/assets', 'My Assets', _Area.portal, (s) => const MyAssetsPage()),
+  _Screen('/portal/overtime', 'My Overtime', _Area.portal, (s) => const MyOvertimePage()),
   _Screen('/portal/salary', 'My Salary', _Area.portal, (s) => const MySalaryPage()),
   _Screen('/portal/payslips', 'My Payslips', _Area.portal, (s) => const MyPayslipsPage()),
   _Screen('/portal/leave-salary', 'Leave Salary', _Area.portal, (s) => const LeaveSalaryPage()),
@@ -205,7 +224,8 @@ final _screens = <_Screen>[
   _Screen('/team/attendance', 'Team Attendance', _Area.portal, (s) => const TeamAttendancePage()),
   _Screen('/team/leaves', 'Team Leave Requests', _Area.portal, (s) => const TeamLeaveRequestsPage()),
   _Screen('/team/corrections', 'Team Corrections', _Area.portal, (s) => const CorrectionsReviewPage(scope: 'team')),
-  _Screen('/team/overtime', 'Team Overtime', _Area.portal, (s) => const OvertimeApprovalPage()),
+  _Screen('/team/overtime', 'Team Overtime Requests', _Area.portal,
+      (s) => const OvertimeRequestsPage(key: ValueKey('ot-team'), scope: 'team')),
   _Screen('/team/mobile-punches', 'Team Mobile Punches', _Area.portal, (s) => const MobilePunchesPage(scope: 'team')),
 ];
 
@@ -227,13 +247,16 @@ String? _guard(Map<String, dynamic>? user, String loc) {
 
   final companyAdminOnly =
       loc.startsWith('/admin/branches') || loc.startsWith('/admin/users') || loc.startsWith('/audit');
-  final staffOnly = companyAdminOnly || loc.startsWith('/admin') || loc == '/alerts';
+  final staffOnly = companyAdminOnly || loc.startsWith('/admin') || loc == '/alerts' || loc == '/account';
 
   if (staffOnly && user.isEmployeePortal) return '/';
   if (companyAdminOnly && !user.isCompanyAdmin) return '/';
   if (loc.startsWith('/admin/documents') && !user.canDocuments) return '/';
   if ((loc.startsWith('/admin/payroll') || loc == '/admin/employees/bulk/salary') && !user.canPayroll) return '/';
   if (loc.startsWith('/team') && !user.isTeamLead) return '/';
+  // Employee pay pages only when payroll is part of the company's plan.
+  const payPages = {'/portal/salary', '/portal/payslips', '/portal/leave-salary'};
+  if (payPages.contains(loc) && !user.payrollModule) return '/';
   return null;
 }
 
@@ -346,13 +369,24 @@ Widget _home(Map<String, dynamic> user, GoRouterState state) {
       : _inShell(_Area.admin, 'Dashboard', state, _adminDashboard(), home: true);
 }
 
+/// The app's top navigator: dialogs that come from the services (new portal logins) open on it.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 GoRouter createRouter(AuthStore store) {
+  // New portal logins in an answer: show their first passwords once.
+  onPortalLoginAnswer = (answer) {
+    final logins = PortalLogin.fromAnswer(answer);
+    final ctx = rootNavigatorKey.currentContext;
+    if (logins.isNotEmpty && ctx != null) showPortalLogins(ctx, logins);
+  };
+
   // Signing out stops live location and forgets the mobile punch session.
   store.addListener(() {
     if (store.user == null && MobileController.instance.started) MobileController.instance.signOut();
   });
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/',
     refreshListenable: store, // re-check the guards on login and logout
     redirect: (context, state) => _guard(store.user, state.matchedLocation),

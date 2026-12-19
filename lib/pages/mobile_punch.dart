@@ -10,6 +10,9 @@
 //   4. After tapping: a result screen (green tick, the server's red message,
 //      or "saved, will be sent when you're back online").
 // Everything comes from GET config/ (MobileController).
+//
+// Compact pass: tighter page padding and gaps, a 168 px punch button (still a large touch target),
+// smaller location card and last-punch row. Every screen, message and rule is unchanged.
 
 import 'dart:async';
 
@@ -179,7 +182,9 @@ class _MobilePunchPageState extends State<MobilePunchPage> with WidgetsBindingOb
       if (outcome.kind == PunchOutcomeKind.accepted) HapticFeedback.mediumImpact();
       await Navigator.of(context).push(MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => _ResultPage(outcome: outcome, punchType: punchType),
+        // The server's word on IN / OUT wins (see PunchOutcome.punchType).
+        builder: (_) => _ResultPage(
+            outcome: outcome, punchType: outcome.punchType.isNotEmpty ? outcome.punchType : punchType),
       ));
     } catch (err) {
       if (mounted) showToast(context, apiError(err, 'The punch could not be sent. Try again.'), error: true);
@@ -321,9 +326,9 @@ class _Explainer extends StatelessWidget {
           const Text(
             'This app needs your location',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _K.gray900),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _K.gray900),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           point(Icons.fingerprint, 'To clock in and out',
               "When you tap Clock In or Clock Out, we check that you're at your work location."),
           point(Icons.schedule, 'Only when you use it',
@@ -420,11 +425,11 @@ class _Notice extends StatelessWidget {
           const Text(
             'Live location',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _K.gray900),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _K.gray900),
           ),
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: _K.gray50,
               borderRadius: BorderRadius.circular(14),
@@ -432,7 +437,7 @@ class _Notice extends StatelessWidget {
             ),
             child: Text(text, style: const TextStyle(fontSize: 14, height: 1.55, color: _K.gray700)),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: _K.emerald600,
@@ -482,11 +487,11 @@ class _Home extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.all(constraints.maxWidth >= 640 ? 24 : 16),
+          padding: EdgeInsets.all(constraints.maxWidth >= 640 ? 20 : 12),
           children: [
             Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
+                constraints: const BoxConstraints(maxWidth: 480),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -498,13 +503,15 @@ class _Home extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(c.employeeName,
-                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _K.gray900)),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: _K.gray900)),
                               Text(
                                 [
                                   c.employeeCode,
                                   if (now != null) '${formatEEE(now)}, ${formatDDMMMYYYY(now)}',
                                 ].where((s) => s.isNotEmpty).join(' · '),
-                                style: const TextStyle(fontSize: 12.5, color: _K.gray500),
+                                style: const TextStyle(fontSize: 11.5, color: _K.gray500),
                               ),
                             ],
                           ),
@@ -512,7 +519,7 @@ class _Home extends StatelessWidget {
                         _StatusPill(clockedIn: c.clockedIn),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
 
                     if (c.phoneRegistered && !c.isThisPhone) ...[
                       const _Callout(
@@ -522,11 +529,11 @@ class _Home extends StatelessWidget {
                         border: _K.amber200,
                         fg: _K.amber800,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                     ],
 
                     _LocationCard(config: c, fix: fix, fixError: fixError, punchType: punchType),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
 
                     // The big button
                     Center(
@@ -537,14 +544,14 @@ class _Home extends StatelessWidget {
                         onTap: onPunch,
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     SizedBox(
-                      height: 40,
+                      height: 34,
                       child: Text(
                         busy ? 'Getting your exact location…' : (gate.allowed ? '' : gate.reason ?? ''),
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: busy ? _K.gray500 : _K.red600,
                         ),
@@ -552,7 +559,7 @@ class _Home extends StatelessWidget {
                     ),
 
                     _LastPunch(last: c.lastPunch),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
 
                     // Links
                     Row(
@@ -598,7 +605,7 @@ class _StatusPill extends StatelessWidget {
         ? (_K.emerald50, _K.emerald700, _K.emerald200, 'Clocked in')
         : (_K.gray100, _K.gray600, _K.gray200, 'Clocked out');
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99), border: Border.all(color: border)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -627,8 +634,10 @@ class _LocationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = MobileController.instance;
-    final zone = controller.zoneFor(fix);
-    final zoneRule = controller.zoneApplies(punchType);
+    final fixedLoc = controller.fixedPlace(punchType);
+    // A fixed clock-in / clock-out place (Anywhere mode) is checked instead of the nearest zone.
+    final zone = fixedLoc != null ? controller.fixedStatus(punchType, fix) : controller.zoneFor(fix);
+    final zoneRule = fixedLoc != null || controller.zoneApplies(punchType);
 
     // Main line
     IconData icon;
@@ -648,7 +657,11 @@ class _LocationCard extends StatelessWidget {
       icon = zoneRule ? Icons.near_me_disabled_outlined : Icons.near_me_outlined;
       color = zoneRule ? _K.red600 : _K.gray600;
       title = 'You are ${zone.metresAway} m away from ${zone.location.name}';
-      subtitle = zoneRule ? 'Move closer to clock ${punchType == 'IN' ? 'in' : 'out'}.' : null;
+      subtitle = fixedLoc != null
+          ? 'You can only clock ${punchType == 'IN' ? 'in' : 'out'} there.'
+          : zoneRule
+              ? 'Move closer to clock ${punchType == 'IN' ? 'in' : 'out'}.'
+              : null;
     } else if (config.locations.isEmpty && zoneRule) {
       icon = Icons.wrong_location_outlined;
       color = _K.red600;
@@ -659,10 +672,21 @@ class _LocationCard extends StatelessWidget {
       color = _K.emerald600;
       title = 'Location found';
     }
+    if (fixedLoc != null && zone != null && zone.inside) {
+      subtitle = punchType == 'IN' ? 'Your first clock-in of the day must be here.' : 'Clock-outs must be here.';
+    }
     if (!zoneRule && fix != null) {
-      subtitle = config.mode == 'ANYWHERE'
-          ? 'You can clock in and out from anywhere.'
-          : 'Clock-out is allowed from anywhere.';
+      if (config.mode != 'ANYWHERE') {
+        subtitle = 'Clock-out is allowed from anywhere.';
+      } else {
+        final rules = [
+          if (config.inLocation != null) 'first clock-in of the day at ${config.inLocation!.name}',
+          if (config.outLocation != null) 'clock-out at ${config.outLocation!.name}',
+        ];
+        subtitle = rules.isEmpty
+            ? 'You can clock in and out from anywhere.'
+            : 'This punch can be from anywhere (${rules.join(', ')}).';
+      }
     }
 
     // GPS accuracy
@@ -677,10 +701,10 @@ class _LocationCard extends StatelessWidget {
                 : (_K.red500, 'GPS accuracy ±${accuracy.round()} m · Weak');
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _K.gray200),
       ),
       child: Column(
@@ -697,21 +721,21 @@ class _LocationCard extends StatelessWidget {
                   children: [
                     Semantics(
                       liveRegion: true,
-                      child: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color == _K.gray400 ? _K.gray600 : color)),
+                      child: Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color == _K.gray400 ? _K.gray600 : color)),
                     ),
                     if (subtitle != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text(subtitle, style: const TextStyle(fontSize: 12.5, color: _K.gray500)),
+                        child: Text(subtitle, style: const TextStyle(fontSize: 12, color: _K.gray500)),
                       ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           const Divider(height: 1, color: _K.gray100),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
             children: [
               Container(width: 8, height: 8, decoration: BoxDecoration(color: accColor, shape: BoxShape.circle)),
@@ -752,8 +776,8 @@ class _PunchButton extends StatelessWidget {
       child: SizedBox(
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
-          width: 190,
-          height: 190,
+          width: 168,
+          height: 168,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
@@ -774,10 +798,10 @@ class _PunchButton extends StatelessWidget {
                     : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(isIn ? Icons.login_rounded : Icons.logout_rounded, size: 44, color: Colors.white),
-                          const SizedBox(height: 8),
+                          Icon(isIn ? Icons.login_rounded : Icons.logout_rounded, size: 38, color: Colors.white),
+                          const SizedBox(height: 6),
                           Text(label,
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white)),
                         ],
                       ),
               ),
@@ -802,8 +826,8 @@ class _LastPunch extends StatelessWidget {
         : '${l.punchType == 'IN' ? 'Clocked in' : 'Clocked out'} at ${fmtWallTime(l.timestamp)}'
             '${_day(l.timestamp)}${l.locationName.isNotEmpty ? ' · ${l.locationName}' : ''}';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: _K.gray50, borderRadius: BorderRadius.circular(12), border: Border.all(color: _K.gray100)),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(color: _K.gray50, borderRadius: BorderRadius.circular(10), border: Border.all(color: _K.gray100)),
       child: Row(
         children: [
           const Icon(Icons.history_toggle_off_rounded, size: 18, color: _K.gray400),
@@ -879,7 +903,7 @@ class _ResultPage extends StatelessWidget {
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: Column(
             children: [
               const Spacer(),
@@ -889,8 +913,8 @@ class _ResultPage extends StatelessWidget {
                 decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
                 child: Icon(icon, size: 64, color: color),
               ),
-              const SizedBox(height: 24),
-              Text(title, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color)),
+              const SizedBox(height: 18),
+              Text(title, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: color)),
               const SizedBox(height: 12),
               Semantics(
                 liveRegion: true,
@@ -968,7 +992,7 @@ class _Message extends StatelessWidget {
     return _Centered(
       child: Column(
         children: [
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           Container(
             width: 64,
             height: 64,

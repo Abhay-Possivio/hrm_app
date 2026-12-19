@@ -71,8 +71,9 @@ class _EmployeeShiftFormState extends State<EmployeeShiftForm> {
         _templates = results[0] as List<ShiftTemplate>;
         _shifts = results[1] as List<EmployeeShift>;
       });
-    } catch (_) {
+    } catch (err) {
       // Leave the lists as they are.
+      if (mounted) showToast(context, apiError(err, 'Could not load the shifts'), error: true);
     } finally {
       if (mounted) setState(() => _fetching = false);
     }

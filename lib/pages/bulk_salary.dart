@@ -2,6 +2,14 @@
 // (/admin/employees/bulk/salary): one card per employee with a field per
 // salary component. Every changed employee gets a new salary from the date
 // you choose; earlier salaries stay in their history.
+//
+// Compact layout:
+//   Header (one line): ← · icon · Bulk Salary · subtitle
+//   Excel bar
+//   Settings row: search · branch · apply from · note (one row on wide screens)
+//   Grid: wide screens with room = table (Employee | one column per fixed component | Monthly);
+//         otherwise compact cards with small amount fields
+//   Pinned save bar while anything changed
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +20,17 @@ import 'package:hrm_app/components/ui/form_fields.dart';
 import 'package:hrm_app/services/branch_service.dart';
 import 'package:hrm_app/services/payroll_service.dart';
 import 'package:hrm_app/utils/toast.dart';
+
+const _tabular = [FontFeature.tabularFigures()];
+const _head = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PayColors.gray500);
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+InputDecoration _dense({String? hint, Widget? prefixIcon}) =>
+    fieldDecoration(hint: hint, prefixIcon: prefixIcon).copyWith(
+      isDense: true,
+      counterText: '',
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    );
 
 class BulkSalaryPage extends StatefulWidget {
   const BulkSalaryPage({super.key});
@@ -101,6 +120,13 @@ class _BulkSalaryPageState extends State<BulkSalaryPage> {
     });
   }
 
+  void _discard() => setState(() {
+        _values
+          ..clear()
+          ..addAll({for (final e in _original.entries) e.key: Map.of(e.value)});
+        _gen++;
+      });
+
   Future<void> _save() async {
     final dirty = _dirty;
     final basicIds = [for (final c in _components) if (c.isBasic) c.id];
@@ -153,6 +179,17 @@ class _BulkSalaryPageState extends State<BulkSalaryPage> {
     }
   }
 
+  Future<void> _pickFrom() async {
+    final current = DateTime.tryParse(_from) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) setState(() => _from = dateKey(picked));
+  }
+
   @override
   Widget build(BuildContext context) {
     final dirtyCount = _dirty.length;
@@ -161,6 +198,8 @@ class _BulkSalaryPageState extends State<BulkSalaryPage> {
       for (final r in _rows)
         if (q.isEmpty || '${r.employeeName} ${r.employeeCode}'.toLowerCase().contains(q)) r,
     ];
+    final fixed = _fixed;
+
     return Column(
       children: [
         Expanded(
@@ -168,61 +207,46 @@ class _BulkSalaryPageState extends State<BulkSalaryPage> {
             onRefresh: _load,
             child: LayoutBuilder(builder: (context, constraints) {
               final pad = pagePadding(constraints.maxWidth);
+              final inner = constraints.maxWidth - pad * 2;
+              final phone = constraints.maxWidth < 640;
+              final wideFilters = constraints.maxWidth >= 900;
+              // Table when every component column fits next to a 220 px employee column.
+              final table = !phone && inner >= 220 + fixed.length * 112 + 130 + 28;
+
               final header = <Widget>[
-                PayPageHeader(
-                  icon: Icons.payments_outlined,
-                  title: 'Bulk Salary',
-                  subtitle: 'Change salaries below; all changed employees get a new salary from the date you choose.',
-                  onBack: () => context.go('/admin/employees/bulk'),
-                ),
-                const SizedBox(height: 16),
+                _Header(phone: phone, onBack: () => context.go('/admin/employees/bulk')),
+                const SizedBox(height: 10),
                 BulkExcelBar(kind: 'salary', onDone: _load),
-                const SizedBox(height: 12),
-                PayCard(
-                  padding: const EdgeInsets.all(12),
-                  children: [
-                    TextField(
-                      onChanged: (v) => setState(() => _search = v.trim()),
-                      style: const TextStyle(fontSize: 14, color: PayColors.gray900),
-                      decoration: fieldDecoration(
-                        hint: 'Search name or code...',
-                        prefixIcon: const Icon(Icons.search, size: 18, color: PayColors.gray400),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    LabeledSelect<int?>(
-                      label: 'Branch',
-                      value: _branchId,
-                      hint: 'All branches',
-                      options: [(null, 'All branches'), for (final b in _branches) (b.id, b.name)],
-                      onChanged: (v) {
-                        setState(() => _branchId = v);
-                        _load();
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    DateField(
-                      label: 'New salaries apply from',
-                      value: _from,
-                      clearable: false,
-                      onChanged: (v) => setState(() => _from = v),
-                    ),
-                    const SizedBox(height: 8),
-                    LabeledTextField(label: 'Note (optional)', controller: _note, maxLength: 255, hint: 'e.g. 2027 increment'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
+                const SizedBox(height: 10),
+                _filters(wideFilters),
+                const SizedBox(height: 10),
+                if (_loading)
+                  const LinearProgressIndicator(
+                      minHeight: 2, color: PayColors.indigo600, backgroundColor: PayColors.indigo50),
                 if (_rows.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 48),
-                    child: Text(_loading ? 'Loading...' : 'No employees.',
-                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: PayColors.gray400)),
-                  ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.payments_outlined, size: 16, color: PayColors.gray400),
+                        const SizedBox(width: 8),
+                        Text(_loading ? 'Loading...' : 'No employees.',
+                            style: const TextStyle(fontSize: 12.5, color: PayColors.gray500)),
+                      ],
+                    ),
+                  )
+                else if (table)
+                  _tableHead(fixed),
               ];
               final footer = <Widget>[
                 if (_rows.isNotEmpty)
-                  Text('${_rows.length} employees', style: const TextStyle(fontSize: 12, color: PayColors.gray500)),
+                  Padding(
+                    padding: EdgeInsets.only(top: table ? 8 : 2),
+                    child: Text(
+                      '${shown.length == _rows.length ? '' : '${shown.length} of '}${_rows.length} employees',
+                      style: const TextStyle(fontSize: 11.5, color: PayColors.gray500),
+                    ),
+                  ),
               ];
               return ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -232,7 +256,8 @@ class _BulkSalaryPageState extends State<BulkSalaryPage> {
                   if (i < header.length) return header[i];
                   final r = i - header.length;
                   if (r < shown.length) {
-                    return Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(shown[r]));
+                    if (table) return _tableRow(shown[r], fixed);
+                    return Padding(padding: const EdgeInsets.only(bottom: 8), child: _card(shown[r], fixed));
                   }
                   return footer[r - shown.length];
                 },
@@ -240,37 +265,261 @@ class _BulkSalaryPageState extends State<BulkSalaryPage> {
             }),
           ),
         ),
-        if (dirtyCount > 0)
-          Material(
-            color: Colors.white,
-            elevation: 8,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text('$dirtyCount employee${dirtyCount == 1 ? '' : 's'} changed',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray700)),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 160),
+          alignment: Alignment.bottomCenter,
+          child: dirtyCount == 0
+              ? const SizedBox(width: double.infinity)
+              : Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: PayColors.gray200)),
+                    boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, -2))],
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(color: PayColors.amber700, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text('$dirtyCount employee${dirtyCount == 1 ? '' : 's'} changed',
+                                style: const TextStyle(
+                                    fontSize: 12.5, fontWeight: FontWeight.w600, color: PayColors.gray700)),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: PayColors.gray600,
+                              visualDensity: VisualDensity.compact,
+                              textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: _saving ? null : _discard,
+                            child: const Text('Discard'),
+                          ),
+                          const SizedBox(width: 4),
+                          payButton('Save changes ($dirtyCount)',
+                              icon: Icons.save_outlined, busy: _saving, onPressed: _save),
+                        ],
+                      ),
                     ),
-                    payButton('Save changes ($dirtyCount)', icon: Icons.save_outlined, busy: _saving, onPressed: _save),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ),
+        ),
       ],
     );
   }
 
-  Widget _card(SalaryRow r) {
+  Widget _filters(bool wide) {
+    final from = DateTime.tryParse(_from);
+    final search = TextField(
+      onChanged: (v) => setState(() => _search = v.trim()),
+      style: const TextStyle(fontSize: 13, color: PayColors.gray900),
+      decoration: _dense(
+        hint: 'Search name or code...',
+        prefixIcon: const Icon(Icons.search, size: 17, color: PayColors.gray400),
+      ),
+    );
+    final branch = Semantics(
+      label: 'Branch',
+      child: DropdownButtonFormField<int?>(
+        value: _branchId,
+        isExpanded: true,
+        isDense: true,
+        borderRadius: BorderRadius.circular(10),
+        icon: const Icon(Icons.expand_more_rounded, size: 18, color: PayColors.gray500),
+        decoration: _dense(hint: 'All branches'),
+        style: const TextStyle(fontSize: 13, color: PayColors.gray900),
+        items: [
+          for (final (v, t) in [(null, 'All branches'), for (final b in _branches) (b.id, b.name)])
+            DropdownMenuItem<int?>(value: v, child: Text(t, overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: (v) {
+          setState(() => _branchId = v);
+          _load();
+        },
+      ),
+    );
+    final date = Semantics(
+      button: true,
+      label: 'New salaries apply from',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: _pickFrom,
+        child: InputDecorator(
+          decoration: _dense().copyWith(
+            prefixText: 'From  ',
+            prefixStyle: const TextStyle(fontSize: 12, color: PayColors.gray500),
+            suffixIcon: const Icon(Icons.event_outlined, size: 16, color: PayColors.gray500),
+            suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 0),
+          ),
+          child: Text(
+            from == null ? _from : '${from.day} ${_months[from.month - 1]} ${from.year}',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900),
+          ),
+        ),
+      ),
+    );
+    final note = Semantics(
+      label: 'Note (optional)',
+      textField: true,
+      child: TextField(
+        controller: _note,
+        maxLength: 255,
+        style: const TextStyle(fontSize: 13, color: PayColors.gray900),
+        decoration: _dense(hint: 'Note (optional), e.g. 2027 increment'),
+      ),
+    );
+
+    if (wide) {
+      return Row(
+        children: [
+          Expanded(flex: 3, child: search),
+          const SizedBox(width: 8),
+          Expanded(flex: 2, child: branch),
+          const SizedBox(width: 8),
+          SizedBox(width: 180, child: date),
+          const SizedBox(width: 8),
+          Expanded(flex: 3, child: note),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        search,
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: branch),
+            const SizedBox(width: 8),
+            Expanded(child: date),
+          ],
+        ),
+        const SizedBox(height: 8),
+        note,
+      ],
+    );
+  }
+
+  Widget _amountField(SalaryRow r, PayComponent c, {String? label}) {
+    return Semantics(
+      label: '${r.employeeName}, ${c.name}',
+      textField: true,
+      child: TextFormField(
+        key: ValueKey('${r.employeeId}-${c.id}-$_gen'),
+        initialValue: _values[r.employeeId]?[c.id] ?? '',
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textAlign: TextAlign.right,
+        onChanged: (v) => setState(() => (_values[r.employeeId] ??= {})[c.id] = v),
+        style: const TextStyle(fontSize: 13, color: PayColors.gray900, fontFeatures: _tabular),
+        decoration: _dense(hint: '0.00').copyWith(
+          labelText: label,
+          labelStyle: const TextStyle(fontSize: 12, color: PayColors.gray500),
+          filled: true,
+          fillColor: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _employee(SalaryRow r) => InkWell(
+        onTap: () => context.go('/admin/employees/${r.employeeId}?tab=salary'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(r.employeeName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900)),
+            Text.rich(
+              TextSpan(
+                text: '#${r.employeeCode}',
+                style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500),
+                children: [
+                  if (!r.hasSalary)
+                    const TextSpan(
+                      text: '  no salary yet',
+                      style: TextStyle(fontWeight: FontWeight.w600, color: PayColors.amber700),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _monthlyText(SalaryRow r) => Text(fmtMoney(_monthly(r.employeeId)),
+      textAlign: TextAlign.right,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: PayColors.gray900, fontFeatures: _tabular));
+
+  Widget _tableHead(List<PayComponent> fixed) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: PayColors.gray50,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+        border: Border.fromBorderSide(BorderSide(color: PayColors.gray100)),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
+      child: Row(
+        children: [
+          const Expanded(child: Text('Employee', style: _head)),
+          for (final c in fixed)
+            SizedBox(
+              width: 112,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(c.name, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: _head),
+              ),
+            ),
+          SizedBox(
+            width: 130,
+            child: Text('Monthly${_currency.isEmpty ? '' : ' ($_currency)'}', textAlign: TextAlign.right, style: _head),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tableRow(SalaryRow r, List<PayComponent> fixed) {
     final dirty = _isDirty(r.employeeId);
     return Container(
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: dirty ? PayColors.amber50 : Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        border: const Border(
+          left: BorderSide(color: PayColors.gray100),
+          right: BorderSide(color: PayColors.gray100),
+          bottom: BorderSide(color: PayColors.gray100),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      child: Row(
+        children: [
+          Expanded(child: _employee(r)),
+          for (final c in fixed)
+            SizedBox(
+              width: 112,
+              child: Padding(padding: const EdgeInsets.only(left: 8), child: _amountField(r, c)),
+            ),
+          SizedBox(width: 130, child: _monthlyText(r)),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(SalaryRow r, List<PayComponent> fixed) {
+    final dirty = _isDirty(r.employeeId);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+      decoration: BoxDecoration(
+        color: dirty ? PayColors.amber50 : Colors.white,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: dirty ? PayColors.amber200 : PayColors.gray100),
       ),
       child: Column(
@@ -278,64 +527,85 @@ class _BulkSalaryPageState extends State<BulkSalaryPage> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: InkWell(
-                  onTap: () => context.go('/admin/employees/${r.employeeId}?tab=salary'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(r.employeeName,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: PayColors.gray900)),
-                      Text.rich(
-                        TextSpan(
-                          text: '#${r.employeeCode}',
-                          style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500),
-                          children: [
-                            if (!r.hasSalary)
-                              const TextSpan(
-                                text: '  no salary yet',
-                                style: TextStyle(fontWeight: FontWeight.w600, color: PayColors.amber700),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              Expanded(child: _employee(r)),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text('MONTHLY${_currency.isEmpty ? '' : ' ($_currency)'}',
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: PayColors.gray400)),
-                  Text(fmtMoney(_monthly(r.employeeId)),
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: PayColors.gray900)),
+                      style: const TextStyle(
+                          fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: PayColors.gray400)),
+                  _monthlyText(r),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Wrap(
-            spacing: 8,
+            spacing: 6,
             runSpacing: 8,
             children: [
-              for (final c in _fixed)
-                SizedBox(
-                  width: 130,
-                  child: TextFormField(
-                    key: ValueKey('${r.employeeId}-${c.id}-$_gen'),
-                    initialValue: _values[r.employeeId]?[c.id] ?? '',
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    textAlign: TextAlign.right,
-                    onChanged: (v) => setState(() => (_values[r.employeeId] ??= {})[c.id] = v),
-                    style: const TextStyle(fontSize: 14, color: PayColors.gray900),
-                    decoration: fieldDecoration(hint: '0.00').copyWith(labelText: c.name),
-                  ),
-                ),
+              for (final c in fixed) SizedBox(width: 112, child: _amountField(r, c, label: c.name)),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.phone, required this.onBack});
+
+  final bool phone;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Back to bulk actions',
+          onPressed: onBack,
+          icon: const Icon(Icons.arrow_back_rounded, size: 20, color: PayColors.gray600),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+        ),
+        const SizedBox(width: 4),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: PayColors.indigo50,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: PayColors.indigo100),
+          ),
+          child: const Icon(Icons.payments_outlined, size: 18, color: PayColors.indigo600),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text('Bulk Salary',
+                    style: TextStyle(
+                        fontSize: phone ? 17 : 19,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: PayColors.gray900)),
+              ),
+              const Text(
+                'Change salaries below; all changed employees get a new salary from the date you choose.',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, height: 1.35, color: PayColors.gray500),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

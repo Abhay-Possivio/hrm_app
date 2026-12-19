@@ -1,6 +1,12 @@
 // Port of features/admin/payroll/LoansPage.tsx (/admin/payroll/loans): loans
 // (monthly instalments) and salary advances (one deduction). Payroll takes
 // them automatically.
+//
+// Compact layout:
+//   Header (one line): icon · Loans & advances · subtitle · New loan or advance
+//   Payroll nav
+//   Card: status tabs · wide = table (Employee · Type and amount · Repaid bar · Status · actions);
+//         phones = three-line rows. New loan sheet unchanged in content, tighter spacing.
 
 import 'package:flutter/material.dart';
 
@@ -9,6 +15,10 @@ import 'package:hrm_app/components/ui/form_fields.dart';
 import 'package:hrm_app/services/employee_service.dart';
 import 'package:hrm_app/services/payroll_service.dart';
 import 'package:hrm_app/utils/toast.dart';
+
+const _tabular = [FontFeature.tabularFigures()];
+const _divider = Divider(height: 1, thickness: 1, color: PayColors.gray100);
+const _head = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PayColors.gray500);
 
 class PayrollLoansPage extends StatefulWidget {
   const PayrollLoansPage({super.key});
@@ -47,7 +57,8 @@ class _PayrollLoansPageState extends State<PayrollLoansPage> {
     if (action == 'close') {
       final n = await promptText(
         context,
-        'Close this ${loan.kind == 'LOAN' ? 'loan' : 'advance'} for ${loan.employeeName}? '
+        'Close this ${switch (loan.kind) { 'LOAN' => 'loan', 'ASSET' => 'asset recovery', _ => 'advance' }} '
+        'for ${loan.employeeName}? '
         'Remaining ${fmtMoney(loan.balance)} will no longer be deducted. Reason:',
         hint: 'Settled outside payroll',
         confirm: 'Close',
@@ -88,142 +99,278 @@ class _PayrollLoansPageState extends State<PayrollLoansPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
-        builder: (context, constraints) => ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
-          children: [
-            PayPageHeader(
-              icon: Icons.account_balance_wallet_outlined,
-              title: 'Loans & advances',
-              subtitle: 'Loans are repaid in monthly instalments; advances are taken back in one payroll.',
-              action: payButton('New loan or advance', icon: Icons.add, onPressed: _new),
-            ),
-            const SizedBox(height: 16),
-            const PayrollNav(current: '/admin/payroll/loans'),
-            const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+        builder: (context, constraints) {
+          final phone = constraints.maxWidth < 640;
+          final wide = constraints.maxWidth >= 900;
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
+            children: [
+              _Header(
+                phone: phone,
+                action: payButton(phone ? 'New' : 'New loan or advance', icon: Icons.add, onPressed: _new),
+              ),
+              const SizedBox(height: 10),
+              const PayrollNav(current: '/admin/payroll/loans'),
+              const SizedBox(height: 10),
+              PayCard(
+                padding: EdgeInsets.zero,
                 children: [
-                  for (final (v, label) in const [('ACTIVE', 'Active'), ('PAUSED', 'Paused'), ('CLOSED', 'Closed'), ('', 'All')])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(label),
-                        selected: _status == v,
-                        showCheckmark: false,
-                        selectedColor: PayColors.gray900,
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: _status == v ? Colors.white : PayColors.gray600,
-                        ),
-                        side: BorderSide(color: _status == v ? PayColors.gray900 : PayColors.gray200),
-                        backgroundColor: Colors.white,
-                        onSelected: (_) {
-                          setState(() => _status = v);
-                          _load();
-                        },
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                      children: [
+                        for (final (v, label) in const [('ACTIVE', 'Active'), ('PAUSED', 'Paused'), ('CLOSED', 'Closed'), ('', 'All')]) ...[
+                          _Tab(
+                            label: label,
+                            count: _status == v && !_loading ? _loans.length : null,
+                            selected: _status == v,
+                            onTap: () {
+                              if (_status == v) return;
+                              setState(() => _status = v);
+                              _load();
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (_loading)
+                    const LinearProgressIndicator(
+                        minHeight: 2, color: PayColors.indigo600, backgroundColor: PayColors.indigo50)
+                  else
+                    _divider,
+                  if (wide && _loans.isNotEmpty) ...[
+                    Container(
+                      color: PayColors.gray50,
+                      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                      child: const Row(
+                        children: [
+                          Expanded(flex: 3, child: Text('Employee', style: _head)),
+                          SizedBox(width: 8),
+                          Expanded(flex: 3, child: Text('Type and amount', style: _head)),
+                          SizedBox(width: 12),
+                          Expanded(flex: 4, child: Text('Repaid', style: _head)),
+                          SizedBox(width: 12),
+                          SizedBox(width: 72, child: Text('Status', style: _head)),
+                          SizedBox(width: 128),
+                        ],
                       ),
                     ),
+                    _divider,
+                  ],
+                  DividedList(
+                    empty: _loading ? 'Loading...' : 'No loans here.',
+                    children: [for (final l in _loans) _row(l, wide)],
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            if (_loading && _loans.isNotEmpty) const LinearProgressIndicator(minHeight: 2),
-            PayCard(
-              padding: EdgeInsets.zero,
-              children: [
-                DividedList(
-                  empty: _loading ? 'Loading...' : 'No loans here.',
-                  children: [for (final l in _loans) _row(l)],
-                ),
-              ],
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _row(Loan l) {
+  Widget _row(Loan l, bool wide) {
     final amount = amountOf(l.amount);
     final pct = amount > 0 ? (amountOf(l.repaid) / amount).clamp(0.0, 1.0) : 0.0;
-    final loan = l.kind == 'LOAN';
+    final kindLabel = switch (l.kind) { 'LOAN' => 'Loan', 'ASSET' => 'Asset recovery', _ => 'Advance' };
+    final oneTime = l.kind == 'ADVANCE';
+
+    Widget action(String tip, IconData icon, VoidCallback onTap, {Color color = PayColors.gray500}) => IconButton(
+          tooltip: tip,
+          onPressed: onTap,
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+          icon: Icon(icon, size: 18, color: color),
+        );
+
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (l.status == 'ACTIVE') action('Pause deductions', Icons.pause_circle_outline, () => _act(l, 'pause')),
+        if (l.status == 'PAUSED') action('Resume deductions', Icons.play_circle_outline, () => _act(l, 'resume')),
+        if (l.status != 'CLOSED') action('Close', Icons.cancel_outlined, () => _act(l, 'close')),
+        if (amountOf(l.repaid) == 0 && amountOf(l.pending) == 0)
+          action('Delete', Icons.delete_outline, () => _delete(l), color: PayColors.gray400),
+      ],
+    );
+
+    final employee = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.employeeName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900)),
+        Text('#${l.employeeCode}${l.note.isNotEmpty ? ' · ${l.note}' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500)),
+      ],
+    );
+
+    final terms = Text(
+      '$kindLabel ${fmtMoney(l.amount)} · '
+      '${oneTime ? 'one time' : '${fmtMoney(l.installment)} a month'} · from ${monthLabel(l.startYear, l.startMonth)}',
+      style: const TextStyle(fontSize: 12, color: PayColors.gray700, fontFeatures: _tabular),
+    );
+
+    final progress = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+            value: pct,
+            minHeight: 5,
+            backgroundColor: PayColors.gray100,
+            color: PayColors.emerald500,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          '${fmtMoney(l.repaid)} paid · ${fmtMoney(l.balance)} left'
+          '${amountOf(l.pending) > 0 ? ' (${fmtMoney(l.pending)} in a run awaiting approval)' : ''}',
+          style: const TextStyle(fontSize: 11, color: PayColors.gray500, fontFeatures: _tabular),
+        ),
+        if (l.closedNote.isNotEmpty)
+          Text(l.closedNote, style: const TextStyle(fontSize: 11, color: PayColors.gray500)),
+      ],
+    );
+
+    final badge = statusBadge(l.status, label: l.status.toLowerCase());
+
+    if (wide) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        child: Row(
+          children: [
+            Expanded(flex: 3, child: employee),
+            const SizedBox(width: 8),
+            Expanded(flex: 3, child: terms),
+            const SizedBox(width: 12),
+            Expanded(flex: 4, child: progress),
+            const SizedBox(width: 12),
+            SizedBox(width: 72, child: Align(alignment: Alignment.centerLeft, child: badge)),
+            SizedBox(width: 128, child: Align(alignment: Alignment.centerRight, child: actions)),
+          ],
+        ),
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+      padding: const EdgeInsets.fromLTRB(14, 9, 6, 9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.employeeName,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: PayColors.gray900)),
-                    Text('#${l.employeeCode}${l.note.isNotEmpty ? ' · ${l.note}' : ''}',
-                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500)),
-                  ],
-                ),
-              ),
-              statusBadge(l.status, label: l.status.toLowerCase()),
-              if (l.status == 'ACTIVE')
-                IconButton(
-                  tooltip: 'Pause deductions',
-                  onPressed: () => _act(l, 'pause'),
-                  icon: const Icon(Icons.pause_circle_outline, size: 20, color: PayColors.gray500),
-                ),
-              if (l.status == 'PAUSED')
-                IconButton(
-                  tooltip: 'Resume deductions',
-                  onPressed: () => _act(l, 'resume'),
-                  icon: const Icon(Icons.play_circle_outline, size: 20, color: PayColors.gray500),
-                ),
-              if (l.status != 'CLOSED')
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => _act(l, 'close'),
-                  icon: const Icon(Icons.cancel_outlined, size: 20, color: PayColors.gray500),
-                ),
-              if (amountOf(l.repaid) == 0 && amountOf(l.pending) == 0)
-                IconButton(
-                  tooltip: 'Delete',
-                  onPressed: () => _delete(l),
-                  icon: const Icon(Icons.delete_outline, size: 20, color: PayColors.gray400),
-                ),
+              Expanded(child: employee),
+              badge,
+              actions,
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            '${loan ? 'Loan' : 'Advance'} ${fmtMoney(l.amount)} · '
-            '${loan ? '${fmtMoney(l.installment)} a month' : 'one time'} · from ${monthLabel(l.startYear, l.startMonth)}',
-            style: const TextStyle(fontSize: 13, color: PayColors.gray700),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: pct,
-                minHeight: 6,
-                backgroundColor: PayColors.gray100,
-                color: PayColors.emerald500,
+          const SizedBox(height: 3),
+          terms,
+          const SizedBox(height: 6),
+          Padding(padding: const EdgeInsets.only(right: 8), child: progress),
+        ],
+      ),
+    );
+  }
+}
+
+class _Tab extends StatelessWidget {
+  const _Tab({required this.label, required this.selected, required this.onTap, this.count});
+
+  final String label;
+  final bool selected;
+  final int? count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(8),
+      side: BorderSide(color: selected ? PayColors.gray900 : PayColors.gray200),
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? PayColors.gray900 : Colors.white,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Center(
+              child: Text(
+                count == null ? label : '$label  $count',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : PayColors.gray600,
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            '${fmtMoney(l.repaid)} paid · ${fmtMoney(l.balance)} left'
-            '${amountOf(l.pending) > 0 ? ' (${fmtMoney(l.pending)} in a run awaiting approval)' : ''}',
-            style: const TextStyle(fontSize: 11.5, color: PayColors.gray500),
-          ),
-          if (l.closedNote.isNotEmpty) Text(l.closedNote, style: const TextStyle(fontSize: 11, color: PayColors.gray500)),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.phone, required this.action});
+
+  final bool phone;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: PayColors.indigo50,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: PayColors.indigo100),
+          ),
+          child: const Icon(Icons.account_balance_wallet_outlined, size: 18, color: PayColors.indigo600),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text('Loans & advances',
+                    style: TextStyle(
+                        fontSize: phone ? 17 : 19,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: PayColors.gray900)),
+              ),
+              const Text('Loans are repaid in monthly instalments; advances are taken back in one payroll.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, height: 1.35, color: PayColors.gray500)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        action,
+      ],
     );
   }
 }
@@ -294,12 +441,12 @@ class _NewLoanBodyState extends State<_NewLoanBody> {
           customBorder: shape,
           onTap: () => setState(() => _kind = value),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: PayColors.gray900)),
-                Text(text, style: const TextStyle(fontSize: 12, color: PayColors.gray500)),
+                Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900)),
+                Text(text, style: const TextStyle(fontSize: 11.5, color: PayColors.gray500)),
               ],
             ),
           ),
@@ -320,13 +467,13 @@ class _NewLoanBodyState extends State<_NewLoanBody> {
         Flexible(
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
             children: [
               FieldLabel(
                 label: 'Employee',
                 child: EmployeePicker(value: _employee, onChanged: (e) => setState(() => _employee = e)),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,7 +484,7 @@ class _NewLoanBodyState extends State<_NewLoanBody> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -362,7 +509,7 @@ class _NewLoanBodyState extends State<_NewLoanBody> {
                   ],
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               MonthField(label: 'First deduction in', value: _start, clearable: false, onChanged: (v) => setState(() => _start = v)),
               if (monthly > 0) ...[
                 const SizedBox(height: 8),
@@ -377,7 +524,7 @@ class _NewLoanBodyState extends State<_NewLoanBody> {
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               LabeledTextField(label: 'Note (optional)', controller: _note, maxLength: 255, hint: 'e.g. Car repair'),
             ],
           ),

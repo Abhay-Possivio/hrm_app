@@ -9,6 +9,7 @@
 import 'package:dio/dio.dart';
 
 import 'package:hrm_app/api/api_client.dart';
+import 'package:hrm_app/services/portal_logins.dart';
 import 'package:hrm_app/utils/file_share.dart';
 
 String _str(dynamic v) => v == null ? '' : '$v';
@@ -252,7 +253,15 @@ class EmployeePayroll {
     required this.leave,
     required this.pendingFrom,
     required this.revisionStatus,
+    this.pendingBank,
+    this.bankChange = '',
   });
+
+  /// A change of payment method / bank / IBAN waiting for a second payroll user (second approval on).
+  final PendingBankChange? pendingBank;
+
+  /// After saving payment details: PENDING (waits for approval), APPLIED or ''.
+  final String bankChange;
 
   final int employeeId;
   final String employeeName;
@@ -280,6 +289,29 @@ class EmployeePayroll {
         leave: LeaveBalance.fromJson(j['leave']),
         pendingFrom: [for (final r in _list(j['pending_revisions'])) _date(r['effective_from']) ?? ''],
         revisionStatus: _str(j['revision_status']),
+        pendingBank: j['pending_bank'] is Map ? PendingBankChange.fromJson(_map(j['pending_bank'])) : null,
+        bankChange: _str(j['bank_change']),
+      );
+}
+
+class PendingBankChange {
+  const PendingBankChange({
+    required this.paymentMethod,
+    required this.bankName,
+    required this.ibanMasked,
+    required this.requestedBy,
+  });
+
+  final String paymentMethod;
+  final String bankName;
+  final String ibanMasked;
+  final String requestedBy;
+
+  factory PendingBankChange.fromJson(Map<String, dynamic> j) => PendingBankChange(
+        paymentMethod: _str(j['payment_method']),
+        bankName: _str(j['bank_name']),
+        ibanMasked: _str(j['iban_masked']),
+        requestedBy: _str(j['requested_by']),
       );
 }
 
@@ -1198,7 +1230,7 @@ class Loan {
   final String employeeName;
   final String employeeCode;
 
-  /// LOAN or ADVANCE
+  /// LOAN, ADVANCE or ASSET (recovering a damaged or lost asset)
   final String kind;
   final String amount;
   final String installment;
@@ -1382,6 +1414,10 @@ class PayrollService {
   /// Saves payment and social insurance details (only the keys given).
   Future<EmployeePayroll> saveProfile(int employeeId, Map<String, dynamic> body) async =>
       EmployeePayroll.fromJson(_map((await api.put('/core/payroll/employees/$employeeId/', data: body)).data));
+
+  /// Approve or reject a bank change made by another payroll user. [action]: approve or reject.
+  Future<EmployeePayroll> decideBankChange(int employeeId, String action) async => EmployeePayroll.fromJson(
+      _map((await api.post('/core/payroll/employees/$employeeId/bank-change/$action/')).data));
 
   /// A new salary from [effectiveFrom] (yyyy-MM-dd). [payoutMonth] is yyyy-MM.
   Future<EmployeePayroll> setSalary(
@@ -1911,7 +1947,9 @@ class PayrollService {
   /// Uploads the edited sheet. Returns how many employees changed.
   Future<int> uploadBulkSheet(String kind, String filePath, String fileName) async {
     final form = FormData.fromMap({'file': await MultipartFile.fromFile(filePath, filename: fileName)});
-    return _int(_map((await api.post('/core/employees/bulk-sheet/$kind/', data: form)).data)['updated']);
+    final data = (await api.post('/core/employees/bulk-sheet/$kind/', data: form)).data;
+    announcePortalLogins(data);
+    return _int(_map(data)['updated']);
   }
 
   /// New salaries for many employees from one date, in batches of 500.

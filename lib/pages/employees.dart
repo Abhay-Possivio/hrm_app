@@ -22,6 +22,10 @@ import 'package:hrm_app/services/devicefleet_service.dart';
 import 'package:hrm_app/services/employee_service.dart';
 import 'package:hrm_app/utils/toast.dart';
 
+/// System-side adding (Add employee form). Off like the web (VITE_USB_FINGERPRINT_SCANNER):
+/// employees are enrolled on the biometric device and created from it (device-first).
+bool get _systemAdd => false;
+
 const _pageSize = 25;
 
 const _profileOptions = [
@@ -223,7 +227,8 @@ class _EmployeesPageState extends State<EmployeesPage> {
     List<Device> devices;
     try {
       final res = await getDevices();
-      devices = res.results.where((d) => d.isDirectlyConnected && d.isActive).toList();
+      // Cloud (ADMS) devices too: they answer at their next check-in.
+      devices = res.results.where((d) => (d.isDirectlyConnected || d.connectionType == 'ADMS') && d.isActive).toList();
     } catch (_) {
       if (mounted) showToast(context, 'Failed to fetch devices', error: true);
       return;
@@ -291,6 +296,7 @@ class _EmployeesPageState extends State<EmployeesPage> {
   // ── Header ──
 
   Widget _header({required bool wide}) {
+    // Device-first: the main button fetches the employees enrolled on a biometric device.
     final add = FilledButton.icon(
       style: FilledButton.styleFrom(
         backgroundColor: _K.indigo600,
@@ -299,9 +305,9 @@ class _EmployeesPageState extends State<EmployeesPage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
-      onPressed: _openAdd,
-      icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
-      label: const Text('Add employee'),
+      onPressed: _systemAdd ? _openAdd : (_openingSync ? null : _openSync),
+      icon: Icon(_systemAdd ? Icons.person_add_alt_1_outlined : Icons.sync_rounded, size: 18),
+      label: Text(_systemAdd ? 'Add employee' : 'Sync from device'),
     );
 
     final bulk = _OutlineAction(
@@ -367,8 +373,10 @@ class _EmployeesPageState extends State<EmployeesPage> {
           Expanded(child: title),
           const SizedBox(width: 12),
           bulk,
-          const SizedBox(width: 8),
-          sync,
+          if (_systemAdd) ...[
+            const SizedBox(width: 8),
+            sync,
+          ],
           const SizedBox(width: 8),
           add,
         ],
@@ -394,8 +402,8 @@ class _EmployeesPageState extends State<EmployeesPage> {
                   _openSync();
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                const PopupMenuItem(
                   value: 0,
                   child: Row(children: [
                     Icon(Icons.edit_note_rounded, size: 18, color: _K.indigo500),
@@ -403,14 +411,15 @@ class _EmployeesPageState extends State<EmployeesPage> {
                     Text('Bulk actions', style: TextStyle(fontSize: 13)),
                   ]),
                 ),
-                PopupMenuItem(
-                  value: 1,
-                  child: Row(children: [
-                    Icon(Icons.sync_rounded, size: 18, color: _K.indigo500),
-                    SizedBox(width: 10),
-                    Text('Sync from device', style: TextStyle(fontSize: 13)),
-                  ]),
-                ),
+                if (_systemAdd)
+                  const PopupMenuItem(
+                    value: 1,
+                    child: Row(children: [
+                      Icon(Icons.sync_rounded, size: 18, color: _K.indigo500),
+                      SizedBox(width: 10),
+                      Text('Sync from device', style: TextStyle(fontSize: 13)),
+                    ]),
+                  ),
               ],
               child: Container(
                 height: 40,
@@ -548,8 +557,12 @@ class _EmployeesPageState extends State<EmployeesPage> {
                 : _EmptyState(
                     icon: Icons.groups_outlined,
                     title: 'No employees yet',
-                    message: 'Add employees one by one, or import the users already enrolled on a device.',
-                    action: _LinkButton(label: 'Add employee', onTap: _openAdd),
+                    message: _systemAdd
+                        ? 'Add employees one by one, or import the users already enrolled on a device.'
+                        : 'Enroll employees on a biometric device, then sync them here.',
+                    action: _systemAdd
+                        ? _LinkButton(label: 'Add employee', onTap: _openAdd)
+                        : _LinkButton(label: 'Sync from device', onTap: _openSync),
                   ),
       );
     } else {
@@ -1188,7 +1201,8 @@ class _SyncDialogState extends State<_SyncDialog> {
     try {
       final res = await syncEmployeesFromDevice(d.id);
       if (!mounted) return;
-      showToast(context, 'Imported ${res.newLogs} employee${res.newLogs == 1 ? '' : 's'} from ${d.label}.');
+      // Cloud (ADMS) devices answer at their next check-in, so the server sends a message instead of a count.
+      showToast(context, res.message ?? 'Imported ${res.newLogs} employee${res.newLogs == 1 ? '' : 's'} from ${d.label}.');
       Navigator.of(context).pop(true);
     } catch (err) {
       if (mounted) showToast(context, apiError(err, 'Failed to sync employees'), error: true);
@@ -1253,7 +1267,7 @@ class _SyncDialogState extends State<_SyncDialog> {
                       child: _EmptyState(
                         icon: Icons.router_outlined,
                         title: 'No devices to sync from',
-                        message: 'Only active, direct-connected (TCP/IP) devices can be imported from.',
+                        message: 'No active biometric devices found. Register one under Hardware Devices.',
                       ),
                     )
                   : ListView.separated(

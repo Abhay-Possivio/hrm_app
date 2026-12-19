@@ -3,6 +3,12 @@
 //     with "select and fill" to set one field for many rows at once.
 //   Bulk Login Details (/admin/employees/bulk/login): email and phone, 25 a page.
 // Edit in place; save one employee or all changed ones.
+//
+// Compact layout:
+//   Header (one line): ← · icon · title · subtitle
+//   Excel bar · filters (one row on wide screens) · fill bar (one row on wide screens)
+//   One compact card per employee: name #code | status / Save, then 1–4 columns of dense fields
+//   Pinned bar while anything changed: count · Discard · Save all
 
 import 'dart:async';
 
@@ -25,6 +31,14 @@ const _types = [('FT', 'Full-Time'), ('PT', 'Part-Time'), ('CT', 'Contract')];
 const _genders = [('', '—'), ('M', 'Male'), ('F', 'Female'), ('O', 'Other')];
 
 typedef _Values = Map<String, String>;
+
+InputDecoration _dense({String? hint, String? label, Widget? prefixIcon}) =>
+    fieldDecoration(hint: hint, prefixIcon: prefixIcon).copyWith(
+      isDense: true,
+      labelText: label,
+      labelStyle: const TextStyle(fontSize: 12.5, color: PayColors.gray500),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    );
 
 class _Field {
   const _Field(this.key, this.label, this.type, {this.fill = false});
@@ -315,8 +329,11 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
           key: ValueKey('$keyPrefix-${f.key}-$value-${options.length}'),
           value: known ? value : null,
           isExpanded: true,
-          decoration: fieldDecoration().copyWith(labelText: f.label),
-          style: const TextStyle(fontSize: 14, color: PayColors.gray900),
+          isDense: true,
+          borderRadius: BorderRadius.circular(10),
+          icon: const Icon(Icons.expand_more_rounded, size: 18, color: PayColors.gray500),
+          decoration: _dense(label: f.label),
+          style: const TextStyle(fontSize: 13, color: PayColors.gray900),
           items: [
             for (final (v, text) in options)
               DropdownMenuItem(
@@ -346,10 +363,11 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
               ? TextInputType.emailAddress
               : (f.type == 'phone' ? TextInputType.phone : TextInputType.text),
           onChanged: onChanged,
-          style: const TextStyle(fontSize: 14, color: PayColors.gray900),
-          decoration: fieldDecoration(
+          style: const TextStyle(fontSize: 13, color: PayColors.gray900),
+          decoration: _dense(
+            label: f.label,
             hint: f.key == 'email' ? 'name@company.com' : (f.key == 'phone' ? '+971 ...' : null),
-          ).copyWith(labelText: f.label),
+          ),
         );
     }
   }
@@ -367,46 +385,109 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
             onRefresh: () => _load(),
             child: LayoutBuilder(builder: (context, constraints) {
               final pad = pagePadding(constraints.maxWidth);
+              final phone = constraints.maxWidth < 640;
               final wide = constraints.maxWidth >= 700;
-              final fieldWidth = wide ? 220.0 : constraints.maxWidth - pad * 2 - 24;
+              final cols = _login ? (wide ? 2 : 1) : (constraints.maxWidth >= 1100 ? 4 : (constraints.maxWidth >= 860 ? 3 : (wide ? 2 : 1)));
               final header = <Widget>[
-                PayPageHeader(
-                  icon: Icons.groups_outlined,
-                  title: title,
-                  subtitle: _login
-                      ? 'Edit the email and phone each employee signs in with. Changes save only when you press Save.'
-                      : 'Edit profile details below. Changes save only when you press Save.',
-                  onBack: () => context.go('/admin/employees/bulk'),
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Back to bulk actions',
+                      onPressed: () => context.go('/admin/employees/bulk'),
+                      icon: const Icon(Icons.arrow_back_rounded, size: 20, color: PayColors.gray600),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+                    ),
+                    const SizedBox(width: 4),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: PayColors.indigo50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: PayColors.indigo100),
+                      ),
+                      child: Icon(_login ? Icons.key_outlined : Icons.groups_outlined,
+                          size: 18, color: PayColors.indigo600),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(title,
+                                style: TextStyle(
+                                    fontSize: phone ? 17 : 19,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: PayColors.gray900)),
+                          ),
+                          Text(
+                            _login
+                                ? 'Edit the email and phone each employee signs in with. Changes save only when you press Save.'
+                                : 'Edit profile details below. Changes save only when you press Save.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5, height: 1.35, color: PayColors.gray500),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 BulkExcelBar(kind: _login ? 'login' : 'profile', onDone: () => _load(force: true)),
-                const SizedBox(height: 12),
-                _filters(fieldWidth),
-                const SizedBox(height: 12),
-                if (!_login && _selected.isNotEmpty) ...[_fillBar(), const SizedBox(height: 12)],
+                const SizedBox(height: 10),
+                _filters(constraints.maxWidth >= 900),
+                const SizedBox(height: 10),
+                if (!_login && _selected.isNotEmpty) ...[_fillBar(constraints.maxWidth >= 900), const SizedBox(height: 10)],
                 if (!_login && _rows.isNotEmpty)
-                  CheckboxListTile(
-                    value: allSelected,
-                    onChanged: (v) => setState(() {
-                      if (v == true) {
-                        _selected.addAll(_rows.map((e) => e.id));
-                      } else {
-                        _selected.clear();
-                      }
-                    }),
-                    activeColor: PayColors.indigo600,
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text('Select all ($_count)',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray600)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 32,
+                          height: 30,
+                          child: Checkbox(
+                            value: allSelected,
+                            activeColor: PayColors.indigo600,
+                            visualDensity: VisualDensity.compact,
+                            onChanged: (v) => setState(() {
+                              if (v == true) {
+                                _selected.addAll(_rows.map((e) => e.id));
+                              } else {
+                                _selected.clear();
+                              }
+                            }),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text('Select all ($_count)',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.gray600)),
+                      ],
+                    ),
                   ),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: LinearProgressIndicator(
+                        minHeight: 2, color: PayColors.indigo600, backgroundColor: PayColors.indigo50),
+                  ),
                 if (_rows.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 48),
-                    child: Text(_loading ? 'Loading employees...' : 'No employees match these filters.',
-                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: PayColors.gray400)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.groups_outlined, size: 16, color: PayColors.gray400),
+                        const SizedBox(width: 8),
+                        Text(_loading ? 'Loading employees...' : 'No employees match these filters.',
+                            style: const TextStyle(fontSize: 12.5, color: PayColors.gray500)),
+                      ],
+                    ),
                   ),
               ];
               final footer = <Widget>[
@@ -422,9 +503,9 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
                   ),
                 if (!_login && _count > 0)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: 2),
                     child: Text('$_count employee${_count == 1 ? '' : 's'}',
-                        style: const TextStyle(fontSize: 12, color: PayColors.gray500)),
+                        style: const TextStyle(fontSize: 11.5, color: PayColors.gray500)),
                   ),
               ];
               return ListView.builder(
@@ -436,8 +517,8 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
                   final r = i - header.length;
                   if (r < _rows.length) {
                     return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _card(_rows[r], wide),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _card(_rows[r], cols),
                     );
                   }
                   return footer[r - _rows.length];
@@ -446,134 +527,197 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
             }),
           ),
         ),
-        if (dirty.isNotEmpty)
-          Material(
-            color: Colors.white,
-            elevation: 8,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text('${dirty.length} employee${dirty.length == 1 ? '' : 's'} changed',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray700)),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 160),
+          alignment: Alignment.bottomCenter,
+          child: dirty.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: PayColors.gray200)),
+                    boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, -2))],
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(color: PayColors.amber700, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text('${dirty.length} employee${dirty.length == 1 ? '' : 's'} changed',
+                                style: const TextStyle(
+                                    fontSize: 12.5, fontWeight: FontWeight.w600, color: PayColors.gray700)),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: PayColors.gray600,
+                              visualDensity: VisualDensity.compact,
+                              textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: _saving.isNotEmpty ? null : () => _load(),
+                            child: const Text('Discard'),
+                          ),
+                          const SizedBox(width: 4),
+                          payButton('Save all (${dirty.length})',
+                              icon: Icons.save_outlined, busy: _saving.isNotEmpty, onPressed: _saveAll),
+                        ],
+                      ),
                     ),
-                    payButton('Save all (${dirty.length})',
-                        icon: Icons.save_outlined, busy: _saving.isNotEmpty, onPressed: _saveAll),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ),
+        ),
       ],
     );
   }
 
-  Widget _filters(double fieldWidth) {
-    Widget select<T>(T value, String hint, List<(T, String)> options, ValueChanged<T?> onChanged) => SizedBox(
-          width: fieldWidth,
+  Widget _filters(bool wide) {
+    Widget select<T>(T value, String hint, List<(T, String)> options, ValueChanged<T?> onChanged) => Semantics(
+          label: hint,
           child: DropdownButtonFormField<T>(
             value: value,
             isExpanded: true,
-            decoration: fieldDecoration(hint: hint),
-            style: const TextStyle(fontSize: 13.5, color: PayColors.gray900),
+            isDense: true,
+            borderRadius: BorderRadius.circular(10),
+            icon: const Icon(Icons.expand_more_rounded, size: 18, color: PayColors.gray500),
+            decoration: _dense(hint: hint),
+            style: const TextStyle(fontSize: 13, color: PayColors.gray900),
             items: [for (final (v, t) in options) DropdownMenuItem<T>(value: v, child: Text(t, overflow: TextOverflow.ellipsis))],
             onChanged: onChanged,
           ),
         );
-    return PayCard(
-      padding: const EdgeInsets.all(12),
+    final search = TextField(
+      onChanged: (text) {
+        _debounce?.cancel();
+        _debounce = Timer(const Duration(milliseconds: 350), () {
+          if (text.trim() != _query) _filter(() => _query = text.trim());
+        });
+      },
+      style: const TextStyle(fontSize: 13, color: PayColors.gray900),
+      decoration: _dense(
+        hint: 'Search name or code...',
+        prefixIcon: const Icon(Icons.search, size: 17, color: PayColors.gray400),
+      ),
+    );
+    final branch = select<int?>(_branchId, 'All branches', [(null, 'All branches'), for (final b in _branches) (b.id, b.name)],
+        (v) => _filter(() => _branchId = v));
+    final dept = select<int?>(_departmentId, 'All departments',
+        [(null, 'All departments'), for (final d in _departments) (d.id, d.name)], (v) => _filter(() => _departmentId = v));
+    final status = select<String>(
+      _status,
+      _login ? 'All login statuses' : 'All profiles',
+      _login
+          ? const [('', 'All login statuses'), ('UNSET', 'Without login'), ('SET', 'With login')]
+          : const [('', 'All profiles'), ('INCOMPLETE', 'Incomplete profiles'), ('COMPLETE', 'Complete profiles')],
+      (v) => _filter(() => _status = v ?? ''),
+    );
+    if (wide) {
+      return Row(
+        children: [
+          Expanded(flex: 3, child: search),
+          const SizedBox(width: 8),
+          Expanded(flex: 2, child: branch),
+          const SizedBox(width: 8),
+          Expanded(flex: 2, child: dept),
+          const SizedBox(width: 8),
+          Expanded(flex: 2, child: status),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          onChanged: (text) {
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 350), () {
-              if (text.trim() != _query) _filter(() => _query = text.trim());
-            });
-          },
-          style: const TextStyle(fontSize: 14, color: PayColors.gray900),
-          decoration: fieldDecoration(
-            hint: 'Search name or code...',
-            prefixIcon: const Icon(Icons.search, size: 18, color: PayColors.gray400),
-          ),
-        ),
+        search,
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            select<int?>(_branchId, 'All branches', [(null, 'All branches'), for (final b in _branches) (b.id, b.name)],
-                (v) => _filter(() => _branchId = v)),
-            select<int?>(_departmentId, 'All departments',
-                [(null, 'All departments'), for (final d in _departments) (d.id, d.name)], (v) => _filter(() => _departmentId = v)),
-            select<String>(
-              _status,
-              _login ? 'All login statuses' : 'All profiles',
-              _login
-                  ? const [('', 'All login statuses'), ('UNSET', 'Without login'), ('SET', 'With login')]
-                  : const [('', 'All profiles'), ('INCOMPLETE', 'Incomplete profiles'), ('COMPLETE', 'Complete profiles')],
-              (v) => _filter(() => _status = v ?? ''),
-            ),
-          ],
-        ),
+        Row(children: [Expanded(child: branch), const SizedBox(width: 8), Expanded(child: dept)]),
+        const SizedBox(height: 8),
+        status,
       ],
     );
   }
 
-  Widget _fillBar() {
+  Widget _fillBar(bool wide) {
     final field = _profileFields.firstWhere((f) => f.key == _fillKey);
+    final fieldSelect = Semantics(
+      label: 'Field',
+      child: DropdownButtonFormField<String>(
+        value: _fillKey,
+        isExpanded: true,
+        isDense: true,
+        borderRadius: BorderRadius.circular(10),
+        icon: const Icon(Icons.expand_more_rounded, size: 18, color: PayColors.gray500),
+        decoration: _dense(label: 'Field').copyWith(fillColor: Colors.white, filled: true),
+        style: const TextStyle(fontSize: 13, color: PayColors.gray900),
+        items: [
+          for (final f in _profileFields)
+            if (f.fill) DropdownMenuItem(value: f.key, child: Text(f.label)),
+        ],
+        onChanged: (v) => setState(() {
+          _fillKey = v ?? _fillKey;
+          _fillValue = '';
+        }),
+      ),
+    );
+    final valueInput = KeyedSubtree(
+      key: ValueKey('fill-$_fillKey'),
+      child: _input(field, _fillValue, (v) => setState(() => _fillValue = v), 'fill'),
+    );
+    final label = Text('${_selected.length} selected · set',
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: PayColors.indigo900));
+    final clear = TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: PayColors.gray500,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+      onPressed: () => setState(_selected.clear),
+      child: const Text('Clear'),
+    );
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       decoration: BoxDecoration(
         color: PayColors.indigo50,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: PayColors.indigo200),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('${_selected.length} selected · set',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: PayColors.indigo900)),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: PayColors.gray500, visualDensity: VisualDensity.compact),
-                onPressed: () => setState(_selected.clear),
-                child: const Text('Clear', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: _fillKey,
-            isExpanded: true,
-            decoration: fieldDecoration().copyWith(labelText: 'Field', fillColor: Colors.white),
-            items: [
-              for (final f in _profileFields)
-                if (f.fill) DropdownMenuItem(value: f.key, child: Text(f.label)),
-            ],
-            onChanged: (v) => setState(() {
-              _fillKey = v ?? _fillKey;
-              _fillValue = '';
-            }),
-          ),
-          const SizedBox(height: 8),
-          KeyedSubtree(
-            key: ValueKey('fill-$_fillKey'),
-            child: _input(field, _fillValue, (v) => setState(() => _fillValue = v), 'fill'),
-          ),
-          const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: payButton('Fill', onPressed: _applyFill)),
-        ],
-      ),
+      child: wide
+          ? Row(
+              children: [
+                const Icon(Icons.format_paint_outlined, size: 16, color: PayColors.indigo600),
+                const SizedBox(width: 6),
+                label,
+                const SizedBox(width: 10),
+                SizedBox(width: 200, child: fieldSelect),
+                const SizedBox(width: 8),
+                Expanded(child: valueInput),
+                const SizedBox(width: 8),
+                payButton('Fill', onPressed: _applyFill),
+                clear,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [Expanded(child: label), clear]),
+                const SizedBox(height: 6),
+                fieldSelect,
+                const SizedBox(height: 8),
+                valueInput,
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerRight, child: payButton('Fill', onPressed: _applyFill)),
+              ],
+            ),
     );
   }
 
-  Widget _card(Employee e, bool wide) {
+  Widget _card(Employee e, int cols) {
     final v = _values[e.id];
     if (v == null) return const SizedBox.shrink();
     final isDirty = !_same(v, _original[e.id]);
@@ -583,16 +727,16 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
 
     Widget status;
     if (_saving.contains(e.id)) {
-      status = const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2));
+      status = const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2));
     } else if (isDirty) {
       status = payButton('Save', color: PayColors.emerald600, onPressed: () => _saveRow(e.id));
     } else if (_saved.contains(e.id)) {
       status = const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check, size: 15, color: PayColors.emerald600),
+          Icon(Icons.check, size: 14, color: PayColors.emerald600),
           SizedBox(width: 3),
-          Text('Saved', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.emerald600)),
+          Text('Saved', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: PayColors.emerald600)),
         ],
       );
     } else {
@@ -604,33 +748,45 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
     ];
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 12, 12),
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(14), border: Border.all(color: border)),
+      padding: const EdgeInsets.fromLTRB(6, 6, 10, 10),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               if (!_login)
-                Checkbox(
-                  value: _selected.contains(e.id),
-                  activeColor: PayColors.indigo600,
-                  onChanged: (_) => setState(() {
-                    if (!_selected.remove(e.id)) _selected.add(e.id);
-                  }),
+                SizedBox(
+                  width: 34,
+                  height: 30,
+                  child: Checkbox(
+                    value: _selected.contains(e.id),
+                    activeColor: PayColors.indigo600,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (_) => setState(() {
+                      if (!_selected.remove(e.id)) _selected.add(e.id);
+                    }),
+                  ),
                 )
               else
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
               Expanded(
                 child: InkWell(
                   onTap: () => context.go('/admin/employees/${e.id}'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(e.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: PayColors.gray900)),
-                      Text('#${e.employeeCode}',
-                          style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500)),
-                    ],
+                  child: Text.rich(
+                    TextSpan(
+                      text: e.name,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900),
+                      children: [
+                        TextSpan(
+                          text: '  #${e.employeeCode}',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w400, fontFamily: 'monospace', color: PayColors.gray500),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -646,18 +802,17 @@ class _BulkFieldsPageState extends State<BulkFieldsPage> {
           ),
           if (error != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 0, 0),
-              child: Text(error, style: const TextStyle(fontSize: 12, color: PayColors.red600)),
+              padding: const EdgeInsets.fromLTRB(6, 2, 0, 0),
+              child: Text(error, style: const TextStyle(fontSize: 11.5, color: PayColors.red600)),
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Padding(
-            padding: const EdgeInsets.only(left: 4),
+            padding: const EdgeInsets.only(left: 6),
             child: LayoutBuilder(builder: (context, c) {
-              final cols = wide ? 2 : 1;
-              final w = (c.maxWidth - 10 * (cols - 1)) / cols;
+              final w = (c.maxWidth - 8 * (cols - 1)) / cols;
               return Wrap(
-                spacing: 10,
-                runSpacing: 10,
+                spacing: 8,
+                runSpacing: 8,
                 children: [for (final input in inputs) SizedBox(width: w, child: input)],
               );
             }),

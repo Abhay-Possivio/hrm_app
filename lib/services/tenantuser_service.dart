@@ -21,7 +21,11 @@ class TenantUser {
     required this.branches,
     this.canManagePayroll = false,
     this.canManagePayrollSettings = false,
+    this.isPrimaryAdmin = false,
   });
+
+  /// The company's main admin: cannot be suspended or changed by other admins.
+  final bool isPrimaryAdmin;
 
   final int id;
   final String username;
@@ -53,6 +57,7 @@ class TenantUser {
         branches: branches ?? this.branches,
         canManagePayroll: canManagePayroll ?? this.canManagePayroll,
         canManagePayrollSettings: canManagePayrollSettings ?? this.canManagePayrollSettings,
+        isPrimaryAdmin: isPrimaryAdmin,
       );
 
   factory TenantUser.fromJson(Map<String, dynamic> j) => TenantUser(
@@ -68,6 +73,7 @@ class TenantUser {
         ],
         canManagePayroll: j['can_manage_payroll'] == true,
         canManagePayrollSettings: j['can_manage_payroll_settings'] == true,
+        isPrimaryAdmin: j['is_primary_admin'] == true,
       );
 }
 
@@ -100,6 +106,11 @@ class TenantUserService {
       'is_company_admin': isCompanyAdmin,
       'branches': branches,
     });
+  }
+
+  /// Company admin: a new password for an HR / branch manager / viewer login.
+  Future<void> setPassword(int userId, String password) async {
+    await api.post('/accounts/users/$userId/set-password/', data: {'password': password});
   }
 
   Future<void> toggleSuspension(int userId) async {

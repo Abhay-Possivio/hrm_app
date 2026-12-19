@@ -18,7 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:hrm_app/auth/auth_store.dart';
-import 'package:hrm_app/components/auth/pass_reset.dart';
+import 'package:hrm_app/components/auth/change_password.dart';
 import 'package:hrm_app/components/dashboard/live_dash.dart';
 import 'package:hrm_app/services/empportal_service.dart';
 import 'package:hrm_app/services/shift_service.dart' show flexHours;
@@ -161,7 +161,8 @@ class _EmployeeDashboardState extends State<EmployeeDashboard> with WidgetsBindi
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (context.read<AuthStore>().user?['must_change_password'] == true) {
-        showPasswordResetDialog(context);
+        // First sign-in (or HR set a new password): choose your own. "Later" waits for the next app start.
+        showFirstPasswordPrompt(context);
       }
     });
   }

@@ -2,22 +2,21 @@
 // employee's own route for a day, on a map, with their app punches.
 // Only reachable when config's show_own_route is true; the server also
 // answers 403 when the company hides routes.
+//
+// Compact layout:
+//   Header (one line): icon · My route · subtitle | day picker (◀ day ▶)
+//   Map (320 / 420 px) with layer switch
+//   Summary card: locations · first · last, then one line per app punch
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'package:hrm_app/components/mobile/location_map.dart' show MapCredits, MapLayerSwitch, MapScaleBar, MapTiles, mapMaxZoom;
 import 'package:hrm_app/mobile/mobile_controller.dart';
 import 'package:hrm_app/services/mobile_service.dart';
 import 'package:hrm_app/utils/attendance_format.dart';
 import 'package:hrm_app/utils/toast.dart';
-
-/// Map tiles. The public OpenStreetMap servers are fine for testing; for
-/// production use a tile provider plan (see the setup notes).
-const _tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-
-/// Your app's package name (identifies the app to the tile server).
-const _userAgentPackage = 'com.vivcom.hrm_app';
 
 class _K {
   static const gray50 = Color(0xFFF9FAFB);
@@ -31,6 +30,8 @@ class _K {
   static const emerald600 = Color(0xFF059669);
   static const amber500 = Color(0xFFF59E0B);
   static const amber600 = Color(0xFFD97706);
+  static const indigo50 = Color(0xFFEEF2FF);
+  static const indigo100 = Color(0xFFE0E7FF);
   static const indigo500 = Color(0xFF6366F1);
   static const indigo600 = Color(0xFF4F46E5);
 }
@@ -110,70 +111,144 @@ class _MyRoutePageState extends State<MyRoutePage> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final pad = constraints.maxWidth >= 640 ? 24.0 : 16.0;
+        final pad = constraints.maxWidth >= 640 ? 20.0 : 12.0;
+        final wide = constraints.maxWidth >= 640;
+
+        final dayPicker = Container(
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: _K.gray200),
+          ),
+          child: Row(
+            mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              IconButton(
+                tooltip: 'Previous day',
+                onPressed: () => _shift(-1),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                icon: const Icon(Icons.chevron_left_rounded, size: 20),
+              ),
+              Flexible(
+                fit: wide ? FlexFit.loose : FlexFit.tight,
+                child: InkWell(
+                  onTap: _pickDay,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.event_outlined, size: 14, color: _K.gray500),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            isToday ? 'Today, ${formatDDMMMYYYY(_day)}' : '${formatEEE(_day)}, ${formatDDMMMYYYY(_day)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _K.gray900),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next day',
+                onPressed: isToday ? null : () => _shift(1),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                icon: const Icon(Icons.chevron_right_rounded, size: 20),
+              ),
+            ],
+          ),
+        );
+
         return ListView(
           padding: EdgeInsets.all(pad),
           children: [
-            const Text('My route', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _K.gray900)),
-            const SizedBox(height: 4),
-            const Text(
-              'Where your location was shared while you were clocked in.',
-              style: TextStyle(fontSize: 13, color: _K.gray500),
-            ),
-            const SizedBox(height: 14),
-
-            // Day picker
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _K.gray200),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Previous day',
-                    onPressed: () => _shift(-1),
-                    icon: const Icon(Icons.chevron_left_rounded),
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: _K.indigo50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _K.indigo100),
                   ),
-                  Expanded(
-                    child: InkWell(
-                      onTap: _pickDay,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Text(
-                          isToday ? 'Today, ${formatDDMMMYYYY(_day)}' : '${formatEEE(_day)}, ${formatDDMMMYYYY(_day)}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _K.gray900),
-                        ),
+                  child: const Icon(Icons.route_outlined, size: 18, color: _K.indigo600),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('My route',
+                          style: TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: _K.gray900)),
+                      Text(
+                        'Where your location was shared while you were clocked in.',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: _K.gray500),
                       ),
-                    ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Next day',
-                    onPressed: isToday ? null : () => _shift(1),
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
+                ),
+                if (wide) ...[const SizedBox(width: 8), dayPicker],
+              ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
+            if (!wide) ...[dayPicker, const SizedBox(height: 10)],
 
             if (_loading)
-              const SizedBox(height: 320, child: Center(child: CircularProgressIndicator()))
+              Container(
+                height: wide ? 420 : 320,
+                decoration: BoxDecoration(
+                  color: _K.gray50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _K.gray100),
+                ),
+                child: const Column(
+                  children: [
+                    LinearProgressIndicator(minHeight: 2, color: _K.indigo600, backgroundColor: _K.indigo50),
+                    Expanded(
+                      child: Center(
+                        child: Icon(Icons.map_outlined, size: 28, color: _K.gray200),
+                      ),
+                    ),
+                  ],
+                ),
+              )
             else if (_error != null)
               _Empty(icon: Icons.route_outlined, text: _error!, onRetry: _load)
             else if (r == null || (r.points.isEmpty && r.punches.every((p) => p.lat == null)))
               const _Empty(icon: Icons.location_off_outlined, text: 'No location was recorded on this day.')
             else ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+              Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _K.gray200),
+                ),
                 child: SizedBox(
-                  height: constraints.maxWidth >= 640 ? 420 : 340,
-                  child: _RouteMap(key: ValueKey(r.date), route: r),
+                  height: wide ? 420 : 320,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _RouteMap(key: ValueKey(r.date), route: r),
+                      const Positioned(top: 8, right: 8, child: MapLayerSwitch()),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               _Summary(route: r),
             ],
           ],
@@ -216,13 +291,15 @@ class _RouteMap extends StatelessWidget {
       options: MapOptions(
         initialCenter: all.first,
         initialZoom: 15,
+        maxZoom: mapMaxZoom,
         initialCameraFit: all.length > 1
             ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(all), padding: const EdgeInsets.all(36), maxZoom: 17)
             : null,
         interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
       ),
       children: [
-        TileLayer(urlTemplate: _tileUrl, userAgentPackageName: _userAgentPackage),
+        // Map, Satellite or Satellite + roads (switch at the top right), as on every map.
+        const MapTiles(),
         if (path.length > 1)
           PolylineLayer(
             polylines: [Polyline(points: path, strokeWidth: 4, color: _K.indigo500)],
@@ -251,9 +328,8 @@ class _RouteMap extends StatelessWidget {
               ),
           ],
         ),
-        const RichAttributionWidget(
-          attributions: [TextSourceAttribution('OpenStreetMap contributors')],
-        ),
+        const MapScaleBar(),
+        const MapCredits(),
       ],
     );
   }
@@ -268,54 +344,69 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final pts = route.points;
     Widget stat(String label, String value) => Expanded(
-          child: Column(
-            children: [
-              Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _K.gray900)),
-              const SizedBox(height: 2),
-              Text(label, style: const TextStyle(fontSize: 11.5, color: _K.gray500)),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 11, color: _K.gray500)),
+                Text(value,
+                    style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: _K.gray900,
+                        fontFeatures: [FontFeature.tabularFigures()])),
+              ],
+            ),
           ),
         );
+    const vLine = SizedBox(height: 28, child: VerticalDivider(width: 1, thickness: 1, color: _K.gray100));
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(color: _K.gray50, borderRadius: BorderRadius.circular(12), border: Border.all(color: _K.gray100)),
-          child: Row(
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _K.gray200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
               stat('Locations shared', '${pts.length}'),
+              vLine,
               stat('First', pts.isEmpty ? '—' : fmtWallTime(pts.first.t)),
+              vLine,
               stat('Last', pts.isEmpty ? '—' : fmtWallTime(pts.last.t)),
             ],
           ),
-        ),
-        if (route.punches.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          for (final p in route.punches)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    p.punchType == 'IN' ? Icons.login_rounded : Icons.logout_rounded,
-                    size: 18,
-                    color: p.punchType == 'IN' ? _K.emerald600 : _K.amber600,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${p.punchType == 'IN' ? 'Clocked in' : 'Clocked out'} at ${fmtWallTime(p.timestamp)}'
-                      '${p.locationName.isNotEmpty ? ' · ${p.locationName}' : ''}',
-                      style: const TextStyle(fontSize: 13, color: _K.gray600),
+          if (route.punches.isNotEmpty) ...[
+            const Divider(height: 1, thickness: 1, color: _K.gray100),
+            for (final p in route.punches)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      p.punchType == 'IN' ? Icons.login_rounded : Icons.logout_rounded,
+                      size: 15,
+                      color: p.punchType == 'IN' ? _K.emerald600 : _K.amber600,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${p.punchType == 'IN' ? 'Clocked in' : 'Clocked out'} at ${fmtWallTime(p.timestamp)}'
+                        '${p.locationName.isNotEmpty ? ' · ${p.locationName}' : ''}',
+                        style: const TextStyle(fontSize: 12.5, color: _K.gray600),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -330,21 +421,20 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
-      decoration: BoxDecoration(color: _K.gray50, borderRadius: BorderRadius.circular(16), border: Border.all(color: _K.gray100)),
-      child: Column(
+      padding: EdgeInsets.fromLTRB(12, 10, onRetry != null ? 4 : 12, 10),
+      decoration: BoxDecoration(
+          color: _K.gray50, borderRadius: BorderRadius.circular(12), border: Border.all(color: _K.gray100)),
+      child: Row(
         children: [
-          Icon(icon, size: 34, color: _K.gray400),
-          const SizedBox(height: 10),
-          Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: _K.gray500)),
-          if (onRetry != null) ...[
-            const SizedBox(height: 12),
+          Icon(icon, size: 18, color: _K.gray400),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5, color: _K.gray500))),
+          if (onRetry != null)
             TextButton(
-              style: TextButton.styleFrom(foregroundColor: _K.indigo600),
+              style: TextButton.styleFrom(foregroundColor: _K.indigo600, visualDensity: VisualDensity.compact),
               onPressed: onRetry,
               child: const Text('Try again', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
-          ],
         ],
       ),
     );

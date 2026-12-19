@@ -154,8 +154,8 @@ const _punchStatusMeta = {
   'IN_PROGRESS': StatusMeta('Working', StatusStyle.emerald,
       hint: 'Clocked in; the shift is still open (overtime window has not ended).'),
   'MISSING_OUT': StatusMeta('Missing clock-out', StatusStyle.red, hint: _missingOutHint),
-  'LAST_IN_AS_OUT': StatusMeta('Out recorded as IN', StatusStyle.amber,
-      hint: 'The final punch was recorded as IN near the end of the shift and was used as the clock-out.'),
+  'LAST_IN_AS_OUT': StatusMeta('Last punch as out', StatusStyle.amber,
+      hint: 'There was no clock-out, so the last punch of the day was used as the clock-out (whatever its type).'),
   'MISSED_BREAK_PUNCH': StatusMeta('Missed break punch', StatusStyle.amber,
       hint: 'A break punch is missing; the first punch was used as arrival and the last as departure.'),
 };

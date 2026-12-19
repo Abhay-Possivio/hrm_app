@@ -2,6 +2,10 @@
 // and SettlementPage.tsx (/admin/payroll/settlements/:id): final settlements
 // for employees who are leaving. Last salary, leave encashment, gratuity and
 // loans, then approve and pay.
+//
+// Compact layout:
+//   List: header (one line) · Payroll nav · table on wide screens (Employee · Last day · Reason · Status · Net)
+//   One settlement: header with back, status and actions; Details | Statement side by side on wide screens
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +17,11 @@ import 'package:hrm_app/services/payroll_service.dart';
 import 'package:hrm_app/utils/toast.dart';
 
 Widget _statusBadge(String status) => statusBadge(status, label: status.toLowerCase());
+
+const _tabular = [FontFeature.tabularFigures()];
+const _divider = Divider(height: 1, thickness: 1, color: PayColors.gray100);
+const _title = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: PayColors.gray900);
+const _head = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PayColors.gray500);
 
 // ── List ────────────────────────────────────────────────────────────────────
 
@@ -55,68 +64,214 @@ class _PayrollSettlementsPageState extends State<PayrollSettlementsPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
-        builder: (context, constraints) => ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
-          children: [
-            PayPageHeader(
-              icon: Icons.account_balance_wallet_outlined,
-              title: 'Final settlements',
-              subtitle: 'Last salary, leave encashment, gratuity and loans for employees who are leaving.',
-              action: payButton('New final settlement', icon: Icons.add, onPressed: _new),
-            ),
-            const SizedBox(height: 16),
-            const PayrollNav(current: '/admin/payroll/settlements'),
-            const SizedBox(height: 16),
-            PayCard(
-              padding: EdgeInsets.zero,
-              children: [
-                DividedList(
-                  empty: _loading ? 'Loading...' : 'No settlements yet.',
-                  children: [
-                    for (final s in _items)
-                      InkWell(
-                        onTap: () => context.go('/admin/payroll/settlements/${s.id}'),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(s.employeeName,
-                                        style: const TextStyle(
-                                            fontSize: 14, fontWeight: FontWeight.w600, color: PayColors.gray900)),
-                                    Text('#${s.employeeCode} · ${s.departmentName}',
-                                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500)),
-                                    const SizedBox(height: 4),
-                                    Text('Last day ${fmtDay(s.lastWorkingDay)} · ${settlementReasonLabel(s.reason)}',
-                                        style: const TextStyle(fontSize: 12, color: PayColors.gray600)),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(fmtMoney(s.net, s.currency),
-                                      style: const TextStyle(
-                                          fontSize: 14, fontWeight: FontWeight.w700, color: PayColors.gray900)),
-                                  const SizedBox(height: 4),
-                                  _statusBadge(s.status),
-                                ],
-                              ),
-                            ],
+        builder: (context, constraints) {
+          final phone = constraints.maxWidth < 640;
+          final wide = constraints.maxWidth >= 860;
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
+            children: [
+              _Header(
+                phone: phone,
+                title: 'Final settlements',
+                subtitle: 'Last salary, leave encashment, gratuity and loans for employees who are leaving.',
+                action: payButton(phone ? 'New' : 'New final settlement', icon: Icons.add, onPressed: _new),
+              ),
+              const SizedBox(height: 10),
+              const PayrollNav(current: '/admin/payroll/settlements'),
+              const SizedBox(height: 12),
+              PayCard(
+                padding: EdgeInsets.zero,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                    child: Text.rich(TextSpan(
+                      text: 'Settlements',
+                      style: _title,
+                      children: [
+                        if (_items.isNotEmpty)
+                          TextSpan(
+                              text: '  ${_items.length}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PayColors.gray400)),
+                      ],
+                    )),
+                  ),
+                  if (_loading)
+                    const LinearProgressIndicator(
+                        minHeight: 2, color: PayColors.indigo600, backgroundColor: PayColors.indigo50)
+                  else
+                    _divider,
+                  if (wide && _items.isNotEmpty)
+                    Container(
+                      color: PayColors.gray50,
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                      child: const Row(
+                        children: [
+                          Expanded(flex: 3, child: Text('Employee', style: _head)),
+                          Expanded(flex: 2, child: Text('Last working day', style: _head)),
+                          Expanded(flex: 2, child: Text('Reason', style: _head)),
+                          SizedBox(width: 90, child: Text('Status', style: _head)),
+                          SizedBox(width: 130, child: Text('Net', textAlign: TextAlign.right, style: _head)),
+                        ],
+                      ),
+                    ),
+                  DividedList(
+                    empty: _loading ? 'Loading...' : 'No settlements yet.',
+                    children: [
+                      for (final s in _items)
+                        InkWell(
+                          onTap: () => context.go('/admin/payroll/settlements/${s.id}'),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                            child: wide
+                                ? Row(
+                                    children: [
+                                      Expanded(flex: 3, child: _who(s.employeeName, '#${s.employeeCode} · ${s.departmentName}')),
+                                      Expanded(
+                                          flex: 2,
+                                          child: Text(fmtDay(s.lastWorkingDay),
+                                              style: const TextStyle(fontSize: 12.5, color: PayColors.gray700))),
+                                      Expanded(
+                                          flex: 2,
+                                          child: Text(settlementReasonLabel(s.reason),
+                                              style: const TextStyle(fontSize: 12.5, color: PayColors.gray700))),
+                                      SizedBox(
+                                          width: 90,
+                                          child: Align(alignment: Alignment.centerLeft, child: _statusBadge(s.status))),
+                                      SizedBox(
+                                        width: 130,
+                                        child: Text(fmtMoney(s.net, s.currency),
+                                            textAlign: TextAlign.right,
+                                            style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: PayColors.gray900,
+                                                fontFeatures: _tabular)),
+                                      ),
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            _who(s.employeeName, '#${s.employeeCode} · ${s.departmentName}'),
+                                            Text('Last day ${fmtDay(s.lastWorkingDay)} · ${settlementReasonLabel(s.reason)}',
+                                                style: const TextStyle(fontSize: 11.5, color: PayColors.gray600)),
+                                          ],
+                                        ),
+                                      ),
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          Text(fmtMoney(s.net, s.currency),
+                                              style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: PayColors.gray900,
+                                                  fontFeatures: _tabular)),
+                                          const SizedBox(height: 3),
+                                          _statusBadge(s.status),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
+    );
+  }
+}
+
+Widget _who(String name, String sub) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900)),
+        Text(sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: PayColors.gray500)),
+      ],
+    );
+
+class _Header extends StatelessWidget {
+  const _Header({required this.phone, required this.title, required this.subtitle, this.action, this.onBack, this.badge});
+
+  final bool phone;
+  final String title;
+  final String subtitle;
+  final Widget? action;
+  final Widget? badge;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        if (onBack != null) ...[
+          IconButton(
+            tooltip: 'Back to settlements',
+            onPressed: onBack,
+            icon: const Icon(Icons.arrow_back_rounded, size: 20, color: PayColors.gray600),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: PayColors.indigo50,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: PayColors.indigo100),
+          ),
+          child: const Icon(Icons.account_balance_wallet_outlined, size: 18, color: PayColors.indigo600),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Semantics(
+                      header: true,
+                      child: Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: phone ? 17 : 19,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: PayColors.gray900)),
+                    ),
+                  ),
+                  if (badge != null) ...[const SizedBox(width: 8), badge!],
+                ],
+              ),
+              Text(subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, height: 1.35, color: PayColors.gray500)),
+            ],
+          ),
+        ),
+        if (action != null) ...[const SizedBox(width: 10), action!],
+      ],
     );
   }
 }
@@ -172,7 +327,7 @@ class _NewSettlementBodyState extends State<_NewSettlementBody> {
         Flexible(
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
             children: [
               FieldLabel(
                 label: 'Employee',
@@ -343,61 +498,86 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
   Widget build(BuildContext context) {
     final st = _st;
     if (st == null) {
-      return Center(
-        child: Text(_error ?? 'Loading settlement...', style: const TextStyle(fontSize: 14, color: PayColors.gray400)),
+      if (_error != null) {
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: Text(_error!, style: const TextStyle(fontSize: 12.5, color: PayColors.gray500)),
+          ),
+        );
+      }
+      return const Align(
+        alignment: Alignment.topCenter,
+        child: LinearProgressIndicator(minHeight: 2, color: PayColors.indigo600, backgroundColor: PayColors.indigo50),
       );
     }
     final draft = st.status == 'DRAFT';
     final busy = _busy != null;
     return LayoutBuilder(
-      builder: (context, constraints) => ListView(
-        padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
-        children: [
-          PayPageHeader(
-            icon: Icons.account_balance_wallet_outlined,
-            title: 'Final settlement · ${st.employeeName}',
-            subtitle: '#${st.employeeCode} · joined ${st.dateOfJoining.isEmpty ? 'date not set' : fmtDay(st.dateOfJoining)}',
-            onBack: () => context.go('/admin/payroll/settlements'),
-          ),
-          const SizedBox(height: 8),
-          Align(alignment: Alignment.centerLeft, child: _statusBadge(st.status)),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              payButton('Statement PDF', icon: Icons.description_outlined, outlined: true, onPressed: () async {
-                try {
-                  await payrollService.downloadSettlement(_id);
-                } catch (e) {
-                  if (context.mounted) showToast(context, apiError(e, 'Download failed'), error: true);
-                }
-              }),
-              if (draft)
-                Tooltip(
-                  message: st.approveBlocked ? 'You prepared this settlement; another payroll user must approve it' : 'Approve',
-                  child: payButton('Approve',
-                      icon: Icons.check_circle_outline,
-                      busy: _busy == 'approve',
-                      onPressed: busy || st.approveBlocked ? null : () => _act('approve')),
-                ),
-              if (st.status == 'APPROVED') ...[
-                payButton('Reopen', icon: Icons.undo, outlined: true, onPressed: busy ? null : () => _act('reopen')),
-                payButton('Mark as paid',
-                    icon: Icons.payments_outlined,
-                    color: PayColors.emerald600,
-                    busy: _busy == 'mark_paid',
-                    onPressed: busy ? null : () => _act('mark_paid')),
-              ],
+      builder: (context, constraints) {
+        final phone = constraints.maxWidth < 640;
+        final twoCol = constraints.maxWidth >= 1000;
+        final actions = Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            payButton('Statement PDF', icon: Icons.description_outlined, outlined: true, onPressed: () async {
+              try {
+                await payrollService.downloadSettlement(_id);
+              } catch (e) {
+                if (context.mounted) showToast(context, apiError(e, 'Download failed'), error: true);
+              }
+            }),
+            if (draft)
+              Tooltip(
+                message: st.approveBlocked ? 'You prepared this settlement; another payroll user must approve it' : 'Approve',
+                child: payButton('Approve',
+                    icon: Icons.check_circle_outline,
+                    busy: _busy == 'approve',
+                    onPressed: busy || st.approveBlocked ? null : () => _act('approve')),
+              ),
+            if (st.status == 'APPROVED') ...[
+              payButton('Reopen', icon: Icons.undo, outlined: true, onPressed: busy ? null : () => _act('reopen')),
+              payButton('Mark as paid',
+                  icon: Icons.payments_outlined,
+                  color: PayColors.emerald600,
+                  busy: _busy == 'mark_paid',
+                  onPressed: busy ? null : () => _act('mark_paid')),
             ],
-          ),
-          const SizedBox(height: 16),
-          _details(st, draft),
-          const SizedBox(height: 16),
-          _statement(st, draft),
-          const SizedBox(height: 24),
-        ],
-      ),
+          ],
+        );
+        return ListView(
+          padding: EdgeInsets.all(pagePadding(constraints.maxWidth)),
+          children: [
+            _Header(
+              phone: phone,
+              title: 'Final settlement · ${st.employeeName}',
+              subtitle: '#${st.employeeCode} · joined ${st.dateOfJoining.isEmpty ? 'date not set' : fmtDay(st.dateOfJoining)}',
+              onBack: () => context.go('/admin/payroll/settlements'),
+              badge: _statusBadge(st.status),
+              action: phone ? null : actions,
+            ),
+            if (phone) ...[const SizedBox(height: 10), actions],
+            const SizedBox(height: 12),
+            if (twoCol)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 5, child: _details(st, draft)),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 4, child: _statement(st, draft)),
+                ],
+              )
+            else ...[
+              _details(st, draft),
+              const SizedBox(height: 12),
+              _statement(st, draft),
+            ],
+            const SizedBox(height: 16),
+          ],
+        );
+      },
     );
   }
 
@@ -405,26 +585,32 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
     final balance = st.leaveBalance;
     final extras = st.extraLines;
     return PayCard(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
       children: [
-        const Text('Details', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: PayColors.gray900)),
-        const SizedBox(height: 12),
+        const Text('Details', style: _title),
+        const SizedBox(height: 10),
         IgnorePointer(
           ignoring: !draft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DateField(label: 'Last working day', value: _lwd, clearable: false, onChanged: (v) => setState(() => _lwd = v)),
-              const SizedBox(height: 12),
-              LabeledSelect<String>(
-                label: 'Reason',
-                value: _reason,
-                options: settlementReasons,
-                onChanged: (v) => setState(() => _reason = v ?? _reason),
+              Expanded(
+                child: DateField(
+                    label: 'Last working day', value: _lwd, clearable: false, onChanged: (v) => setState(() => _lwd = v)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: LabeledSelect<String>(
+                  label: 'Reason',
+                  value: _reason,
+                  options: settlementReasons,
+                  onChanged: (v) => setState(() => _reason = v ?? _reason),
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         FieldLabel(
           label: 'Unused leave days to pay',
           help: 'Leave blank to pay the leave balance'
@@ -433,10 +619,10 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
             controller: _leaveDays,
             enabled: draft,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: const TextStyle(fontSize: 14),
+            style: const TextStyle(fontSize: 13),
             decoration: fieldDecoration(
               hint: balance != null ? 'Leave balance: ${fmtDays(balance.balance)} days' : 'No joining date',
-            ),
+            ).copyWith(isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
           ),
         ),
         CheckboxListTile(
@@ -446,15 +632,16 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
           contentPadding: EdgeInsets.zero,
           dense: true,
           controlAffinity: ListTileControlAffinity.leading,
+          visualDensity: VisualDensity.compact,
           title: const Text("Pay the last month's working days in this settlement",
-              style: TextStyle(fontSize: 13.5, color: PayColors.gray700)),
+              style: TextStyle(fontSize: 12.5, color: PayColors.gray700)),
         ),
         if (draft)
           payButton(_busy == 'save' ? 'Calculating...' : 'Recalculate',
               color: PayColors.gray900, busy: _busy == 'save', onPressed: () => _save(_form)),
-        const Divider(height: 28, color: PayColors.gray100),
-        const Text('Other items', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: PayColors.gray900)),
-        const SizedBox(height: 6),
+        const Divider(height: 22, color: PayColors.gray100),
+        const Text('Other items', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: PayColors.gray900)),
+        const SizedBox(height: 4),
         for (final (i, x) in extras.indexed)
           Row(
             children: [
@@ -462,7 +649,7 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
                 child: Text.rich(
                   TextSpan(
                     text: x.name,
-                    style: const TextStyle(fontSize: 14, color: PayColors.gray800),
+                    style: const TextStyle(fontSize: 13, color: PayColors.gray800),
                     children: [
                       TextSpan(
                         text: '  ${x.kind == 'EARNING' ? 'EARNING' : 'DEDUCTION'}',
@@ -472,7 +659,7 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
                   ),
                 ),
               ),
-              Text(fmtMoney(x.amount), style: const TextStyle(fontSize: 14, color: PayColors.gray900)),
+              Text(fmtMoney(x.amount), style: const TextStyle(fontSize: 13, color: PayColors.gray900, fontFeatures: _tabular)),
               if (draft)
                 IconButton(
                   tooltip: 'Remove ${x.name}',
@@ -484,7 +671,7 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
                 ),
             ],
           ),
-        if (extras.isEmpty && !draft) const Text('None.', style: TextStyle(fontSize: 13, color: PayColors.gray400)),
+        if (extras.isEmpty && !draft) const Text('None.', style: TextStyle(fontSize: 12.5, color: PayColors.gray500)),
         if (draft) ...[
           const SizedBox(height: 8),
           LabeledTextField(
@@ -552,15 +739,16 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
     final share = sv == null ? 1.0 : amountOf(sv['share'] ?? 1);
     final lines = st.lines;
     return PayCard(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
       children: [
-        const Text('Statement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: PayColors.gray900)),
-        const SizedBox(height: 12),
+        const Text('Statement', style: _title),
+        const SizedBox(height: 10),
         if (warnings.isNotEmpty) ...[
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: PayColors.amber50,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: PayColors.amber200),
             ),
             child: Column(
@@ -570,15 +758,15 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.warning_amber_rounded, size: 16, color: PayColors.amber900),
+                      const Icon(Icons.warning_amber_rounded, size: 14, color: PayColors.amber900),
                       const SizedBox(width: 6),
-                      Expanded(child: Text(w, style: const TextStyle(fontSize: 13, color: PayColors.amber900))),
+                      Expanded(child: Text(w, style: const TextStyle(fontSize: 12, color: PayColors.amber900))),
                     ],
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
         ],
         if (sv != null) ...[
           Row(
@@ -591,17 +779,18 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
                 if (i > 0) const SizedBox(width: 8),
                 Expanded(
                   child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: PayColors.gray50, borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                    decoration: BoxDecoration(color: PayColors.gray50, borderRadius: BorderRadius.circular(10)),
                     child: Column(
                       children: [
                         Text(label.toUpperCase(),
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: PayColors.gray400)),
+                            style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: PayColors.gray400)),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(value,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: PayColors.gray900)),
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w700, color: PayColors.gray900, fontFeatures: _tabular)),
                         ),
                       ],
                     ),
@@ -610,22 +799,25 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
               ],
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
         ],
         Container(
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: PayColors.gray100)),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: PayColors.gray100)),
           child: DividedList(
             empty: 'Nothing to pay.',
             children: [
               for (final l in lines)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   child: Row(
                     children: [
-                      Expanded(child: Text(l.name, style: const TextStyle(fontSize: 14, color: PayColors.gray800))),
+                      Expanded(child: Text(l.name, style: const TextStyle(fontSize: 13, color: PayColors.gray800))),
                       Text(
                         '${l.kind == 'DEDUCTION' ? '−' : ''}${fmtMoney(l.amount)}',
-                        style: TextStyle(fontSize: 14, color: l.kind == 'DEDUCTION' ? PayColors.red600 : PayColors.gray900),
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: l.kind == 'DEDUCTION' ? PayColors.red600 : PayColors.gray900,
+                            fontFeatures: _tabular),
                       ),
                     ],
                   ),
@@ -633,17 +825,22 @@ class _PayrollSettlementPageState extends State<PayrollSettlementPage> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: PayColors.indigo50, borderRadius: BorderRadius.circular(12)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: PayColors.indigo50,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: PayColors.indigo100),
+          ),
           child: Row(
             children: [
               const Expanded(
-                child: Text('Net payable', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: PayColors.indigo900)),
+                child: Text('Net payable', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: PayColors.indigo900)),
               ),
               Text(fmtMoney(st.net, st.currency),
-                  style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: PayColors.indigo700)),
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w700, color: PayColors.indigo700, fontFeatures: _tabular)),
             ],
           ),
         ),

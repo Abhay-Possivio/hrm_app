@@ -220,8 +220,9 @@ class _TeamLeaveRequestsPageState extends State<TeamLeaveRequestsPage> {
       }
       await _load();
       notificationEvents.countsChanged();
-    } catch (_) {
-      if (mounted) showToast(context, 'Action failed. Please try again.', error: true);
+    } catch (err) {
+      // e.g. over the leave limit: the server says how many days are left.
+      if (mounted) showToast(context, apiError(err, 'Action failed. Please try again.'), error: true);
     } finally {
       if (mounted) setState(() => _processing = null);
     }

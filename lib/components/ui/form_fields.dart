@@ -184,6 +184,7 @@ class DateField extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.min,
+    this.max,
     this.clearable = true,
   });
 
@@ -193,17 +194,22 @@ class DateField extends StatelessWidget {
 
   /// Earliest date allowed (yyyy-MM-dd).
   final String? min;
+
+  /// Latest date allowed (yyyy-MM-dd).
+  final String? max;
   final bool clearable;
 
   Future<void> _pick(BuildContext context) async {
     final first = (min != null && min!.isNotEmpty ? DateTime.tryParse(min!) : null) ?? DateTime(2000);
+    final last = (max != null && max!.isNotEmpty ? DateTime.tryParse(max!) : null) ?? DateTime(2100);
     var initial = DateTime.tryParse(value) ?? DateTime.now();
     if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
       firstDate: first,
-      lastDate: DateTime(2100),
+      lastDate: last,
     );
     if (picked != null) onChanged(dateKey(picked));
   }

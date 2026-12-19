@@ -6,14 +6,14 @@
 // /team/overtime; the server decides which days each person can decide.
 //
 // Wide screens get a table with column headers; on phones each day is a
-// three-line row with Approve / Reject icon buttons.
+// compact card with labelled Approve / Reject buttons.
 //
-// Compact layout:
-//   Header (one line): icon · title · how-it-works link · refresh
+// Layout (compact):
+//   Header: title · how-it-works toggle · refresh
 //   [load-error banner] [how auto-approval works]
-//   Calculated | Approved | Pending | Pending days   (equal height; pending cards jump to the tab)
-//   Filters (one row on tablets): date range (+ quick ranges) · search
-//   Days card: title + status tabs · selection bar · table / rows · pagination
+//   Calculated | Approved | Pending | Pending days   (pending cards jump to the tab)
+//   Filters: date range (+ quick ranges) · search
+//   Days card: status tabs · selection bar · table / cards · pagination
 
 import 'dart:async';
 
@@ -104,14 +104,14 @@ String _statusLabel(String s) => switch (s) {
 class _T {
   static const tabular = [FontFeature.tabularFigures()];
 
-  static const title = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.3, color: _K.gray900);
-  static const subtitle = TextStyle(fontSize: 11.5, height: 1.3, color: _K.gray500);
-  static const label = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, height: 1.2, color: _K.gray500);
+  static const title = TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.3, color: _K.gray900);
+  static const subtitle = TextStyle(fontSize: 12, height: 1.3, color: _K.gray500);
+  static const label = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _K.gray500);
   static const caption = TextStyle(fontSize: 11, height: 1.3, color: _K.gray400);
   static const columnHead = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _K.gray500);
 }
 
-const _cardRadius = 14.0;
+const _cardRadius = 16.0;
 const _divider = Divider(height: 1, thickness: 1, color: _K.gray100);
 
 DateTime _today() {
@@ -371,7 +371,8 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
           final width = constraints.maxWidth;
           final sm = width >= 640;
           final md = width >= 768;
-          final gap = sm ? 14.0 : 12.0;
+          final lg = width >= 1024;
+          final gap = sm ? 20.0 : 16.0;
 
           final sections = <Widget>[
             _Header(
@@ -400,8 +401,8 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
                 child: Text(_error!),
               ),
             _Grid(
-              columns: md ? 4 : 2,
-              gap: 10,
+              columns: lg ? 4 : 2,
+              gap: 12,
               children: [
                 _Stat(
                   label: 'Calculated',
@@ -447,7 +448,7 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.all(sm ? 20 : 12),
+            padding: EdgeInsets.all(sm ? 24 : 16),
             children: [
               Center(
                 child: ConstrainedBox(
@@ -492,13 +493,13 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
                   rangeText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, color: _K.gray900, fontFeatures: _T.tabular),
+                  style: const TextStyle(fontSize: 14, color: _K.gray900, fontFeatures: _T.tabular),
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         PopupMenuButton<_Preset>(
           tooltip: 'Quick ranges',
           position: PopupMenuPosition.under,
@@ -521,8 +522,8 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
               ),
           ],
           child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(10),
@@ -533,7 +534,7 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
               children: [
                 Text(
                   preset?.label ?? 'Custom',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: _K.gray700),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _K.gray700),
                 ),
                 const SizedBox(width: 2),
                 const Icon(Icons.expand_more_rounded, size: 16, color: _K.gray400),
@@ -550,7 +551,7 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
         controller: _searchCtrl,
         onChanged: _onSearch,
         textInputAction: TextInputAction.search,
-        style: const TextStyle(fontSize: 13, color: _K.gray900),
+        style: const TextStyle(fontSize: 14, color: _K.gray900),
         decoration: _inputDecoration(
           hint: 'Search employee name or code',
           icon: Icons.search_rounded,
@@ -568,20 +569,21 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
     );
 
     return _Surface(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(14),
       child: sm
           ? Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Expanded(flex: 5, child: Semantics(label: 'Period', child: range)),
-                const SizedBox(width: 8),
-                Expanded(flex: 4, child: Semantics(label: 'Employee', child: search)),
+                Expanded(flex: 5, child: _LabeledField(label: 'Period', child: range)),
+                const SizedBox(width: 12),
+                Expanded(flex: 4, child: _LabeledField(label: 'Employee', child: search)),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(label: 'Period', child: range),
-                const SizedBox(height: 8),
+                _LabeledField(label: 'Period', child: range),
+                const SizedBox(height: 12),
                 search,
               ],
             ),
@@ -630,7 +632,6 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
               tristate: true,
               activeColor: _K.indigo600,
               visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: (_) => onToggleAll(),
             ),
           );
@@ -642,31 +643,21 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: LayoutBuilder(
-              builder: (context, c) {
-                final header = _CardHeader(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _CardHeader(
                   icon: Icons.timer_outlined,
                   tone: _emerald,
                   title: 'Overtime days',
                   subtitle: _loading && _data == null
                       ? 'Loading…'
                       : '$count day${count == 1 ? '' : 's'}, ${formatDDMMMYYYY(_from)} – ${formatDDMMMYYYY(_to)}',
-                );
-                if (c.maxWidth >= 860) {
-                  return Row(
-                    children: [
-                      Expanded(child: header),
-                      const SizedBox(width: 12),
-                      Flexible(child: Align(alignment: Alignment.centerRight, child: tabs)),
-                    ],
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [header, const SizedBox(height: 8), tabs],
-                );
-              },
+                ),
+                const SizedBox(height: 12),
+                tabs,
+              ],
             ),
           ),
 
@@ -696,7 +687,7 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
           if (rows.isNotEmpty)
             Container(
               color: _K.gray50,
-              padding: EdgeInsets.fromLTRB(4, md ? 2 : 0, 12, md ? 2 : 0),
+              padding: EdgeInsets.fromLTRB(4, md ? 4 : 2, 16, md ? 4 : 2),
               child: md
                   ? _tableRow(
                       checkbox: SizedBox(width: 40, child: selectAll),
@@ -721,10 +712,10 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
 
           if (rows.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(16),
               child: _loading
                   ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
+                      padding: EdgeInsets.symmetric(vertical: 24),
                       child: Text('Loading overtime…', textAlign: TextAlign.center, style: _T.subtitle),
                     )
                   : _tab == 'PENDING' && _query.isEmpty
@@ -772,7 +763,7 @@ class _OvertimeApprovalPageState extends State<OvertimeApprovalPage> {
 
           if (count > _pageSize)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: const BoxDecoration(border: Border(top: BorderSide(color: _K.gray100))),
               child: PaginationBar(
                 page: _page,
@@ -810,9 +801,10 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _IconBox(icon: Icons.timer_outlined, tone: _emerald, size: 36),
-        const SizedBox(width: 10),
+        const _IconBox(icon: Icons.timer_outlined, tone: _emerald, size: 44),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -821,29 +813,22 @@ class _Header extends StatelessWidget {
                 header: true,
                 child: Text(
                   'Overtime approval',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: wide ? 19 : 17,
+                    fontSize: wide ? 22 : 19,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
+                    letterSpacing: -0.3,
                     height: 1.25,
                     color: _K.gray900,
                   ),
                 ),
               ),
-              Row(
+              const SizedBox(height: 3),
+              Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Flexible(
-                    child: Text(
-                      'Approved overtime counts as payable.',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _T.subtitle,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  _LinkButton(label: showHelp ? 'Hide details' : 'How it works', onTap: onToggleHelp),
+                  const Text('Approved overtime counts as payable.', style: _T.subtitle),
+                  _LinkButton(label: showHelp ? 'Hide details' : 'How auto-approval works', onTap: onToggleHelp),
                 ],
               ),
             ],
@@ -856,10 +841,9 @@ class _Header extends StatelessWidget {
                   backgroundColor: Colors.white,
                   foregroundColor: _K.gray700,
                   side: const BorderSide(color: _K.gray200),
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                  textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 onPressed: loading ? null : onRefresh,
                 icon: loading
@@ -872,9 +856,7 @@ class _Header extends StatelessWidget {
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.white,
                   side: const BorderSide(color: _K.gray200),
-                  fixedSize: const Size(36, 36),
-                  minimumSize: const Size(36, 36),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: loading ? null : onRefresh,
                 icon: loading
@@ -907,12 +889,12 @@ Widget _tableRow({
       const SizedBox(width: 12),
       Expanded(flex: 3, child: inOut),
       const SizedBox(width: 12),
-      SizedBox(width: 76, child: overtime),
-      const SizedBox(width: 12),
-      SizedBox(width: 88, child: minutes),
-      const SizedBox(width: 12),
+      SizedBox(width: 80, child: overtime),
+      const SizedBox(width: 16),
+      SizedBox(width: 96, child: minutes),
+      const SizedBox(width: 16),
       Expanded(flex: 2, child: status),
-      SizedBox(width: 104, child: Align(alignment: Alignment.centerRight, child: actions)),
+      SizedBox(width: 116, child: Align(alignment: Alignment.centerRight, child: actions)),
     ],
   );
 }
@@ -953,16 +935,16 @@ class _DayRow extends StatelessWidget {
     final employee = Row(
       children: [
         Container(
-          width: 28,
-          height: 28,
+          width: 30,
+          height: 30,
           alignment: Alignment.center,
           decoration: const BoxDecoration(color: _K.indigo50, shape: BoxShape.circle),
           child: Text(
             _initials(r.employeeName),
-            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _K.indigo600),
+            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _K.indigo600),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -971,7 +953,7 @@ class _DayRow extends StatelessWidget {
                 r.employeeName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.3, color: _K.gray900),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _K.gray900),
               ),
               Text(
                 [r.employeeCode, if (r.branchName.isNotEmpty) r.branchName].join(', '),
@@ -988,7 +970,7 @@ class _DayRow extends StatelessWidget {
     final dateCell = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(dateText, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _K.gray900)),
+        Text(dateText, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _K.gray900)),
         if (offDay) ...[const SizedBox(height: 2), const _MiniChip(text: 'Off day / holiday', tone: _orange)],
       ],
     );
@@ -1000,7 +982,7 @@ class _DayRow extends StatelessWidget {
           '${fmtWallTime(r.firstIn)} – ${fmtWallTime(r.lastOut)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12.5, color: _K.gray700, fontFeatures: _T.tabular),
+          style: const TextStyle(fontSize: 13, color: _K.gray700, fontFeatures: _T.tabular),
         ),
         if (r.shiftEnd != null) Text('Shift ends ${r.shiftEnd}', style: _T.caption),
       ],
@@ -1019,7 +1001,7 @@ class _DayRow extends StatelessWidget {
       children: [
         Text(
           fmtMinutes(r.calculatedMinutes),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _K.gray900, fontFeatures: _T.tabular),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _K.gray900, fontFeatures: _T.tabular),
         ),
         if (changed != null) ...[const SizedBox(height: 2), changed],
       ],
@@ -1032,14 +1014,14 @@ class _DayRow extends StatelessWidget {
             textAlign: TextAlign.right,
             enabled: !busy,
             onChanged: onMinutes,
-            style: const TextStyle(fontSize: 13, color: _K.gray900, fontFeatures: _T.tabular),
+            style: const TextStyle(fontSize: 14, color: _K.gray900, fontFeatures: _T.tabular),
             decoration: InputDecoration(
               isDense: true,
               filled: true,
               fillColor: Colors.white,
               suffixText: 'min',
               suffixStyle: _T.caption,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(color: _K.gray200),
@@ -1056,7 +1038,7 @@ class _DayRow extends StatelessWidget {
           )
         : Text(
             '${r.approvedMinutes} min',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _K.gray700, fontFeatures: _T.tabular),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _K.gray700, fontFeatures: _T.tabular),
           );
 
     final status = Column(
@@ -1078,9 +1060,7 @@ class _DayRow extends StatelessWidget {
               value: selected,
               activeColor: _K.indigo600,
               visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: busy ? null : (v) => onSelect(v ?? false),
-              semanticLabel: 'Select ${r.employeeName}, $dateText',
             )
           : null,
     );
@@ -1089,7 +1069,7 @@ class _DayRow extends StatelessWidget {
       return Material(
         color: selected ? _K.indigo50.withValues(alpha: 0.5) : Colors.white,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+          padding: const EdgeInsets.fromLTRB(4, 10, 16, 10),
           child: _tableRow(
             checkbox: checkbox,
             employee: employee,
@@ -1122,26 +1102,11 @@ class _DayRow extends StatelessWidget {
       );
     }
 
-    // Phone: employee + status · date, times · overtime, minutes, actions.
-    final actions = editable
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ActionIcon(icon: Icons.close_rounded, tone: _red, tooltip: 'Reject', onTap: busy ? null : onReject),
-              const SizedBox(width: 4),
-              _ActionIcon(icon: Icons.check_rounded, tone: _emerald, tooltip: 'Approve', onTap: busy ? null : onApprove),
-              if (r.status != 'PENDING') ...[
-                const SizedBox(width: 4),
-                _ActionIcon(icon: Icons.undo_rounded, tone: _gray, tooltip: 'Back to pending', onTap: busy ? null : onReset),
-              ],
-            ],
-          )
-        : null;
-
+    // Phone card
     return Material(
       color: selected ? _K.indigo50.withValues(alpha: 0.5) : Colors.white,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
+        padding: const EdgeInsets.fromLTRB(4, 12, 16, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1154,53 +1119,124 @@ class _DayRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [Expanded(child: employee), const SizedBox(width: 8), status],
                   ),
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 36),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 3,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(dateText, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _K.gray700)),
-                        Text(
-                          '${fmtWallTime(r.firstIn)} – ${fmtWallTime(r.lastOut)}',
-                          style: const TextStyle(fontSize: 11.5, color: _K.gray600, fontFeatures: _T.tabular),
-                        ),
-                        if (offDay) const _MiniChip(text: 'Off day / holiday', tone: _orange),
-                        if (r.shiftEnd != null) Text('Shift ends ${r.shiftEnd}', style: _T.caption),
-                      ],
-                    ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.calendar_today_outlined, size: 12, color: _K.gray400),
+                          const SizedBox(width: 4),
+                          Text(dateText, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _K.gray700)),
+                        ],
+                      ),
+                      if (offDay) const _MiniChip(text: 'Off day / holiday', tone: _orange),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.schedule_rounded, size: 12, color: _K.gray400),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${fmtWallTime(r.firstIn)} – ${fmtWallTime(r.lastOut)}',
+                            style: const TextStyle(fontSize: 12, color: _K.gray700, fontFeatures: _T.tabular),
+                          ),
+                        ],
+                      ),
+                      if (r.shiftEnd != null) Text('Shift ends ${r.shiftEnd}', style: _T.caption),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 36),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                    decoration: BoxDecoration(
+                      color: _K.gray50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _K.gray100),
+                    ),
                     child: Row(
                       children: [
-                        Text.rich(
-                          TextSpan(children: [
-                            const TextSpan(text: 'OT ', style: TextStyle(color: _K.gray400, fontWeight: FontWeight.w500)),
-                            TextSpan(text: fmtMinutes(r.calculatedMinutes)),
-                          ]),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: _K.gray900,
-                            fontFeatures: _T.tabular,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Overtime', style: _T.caption),
+                              Row(
+                                children: [
+                                  Text(
+                                    fmtMinutes(r.calculatedMinutes),
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: _K.gray900,
+                                      fontFeatures: _T.tabular,
+                                    ),
+                                  ),
+                                  if (changed != null) ...[const SizedBox(width: 6), changed],
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                        if (changed != null) ...[const SizedBox(width: 4), changed],
-                        const Spacer(),
-                        if (editable)
-                          Tooltip(message: 'Minutes to approve', child: SizedBox(width: 84, child: minutes))
-                        else ...[
-                          const Text('Approved ', style: _T.caption),
-                          minutes,
-                        ],
-                        if (actions != null) ...[const SizedBox(width: 6), actions],
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(editable ? 'Approve' : 'Approved', style: _T.caption),
+                            const SizedBox(height: 2),
+                            editable ? SizedBox(width: 100, child: minutes) : minutes,
+                          ],
+                        ),
                       ],
                     ),
                   ),
+                  if (editable) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: _K.red50,
+                              foregroundColor: _K.red600,
+                              side: const BorderSide(color: _K.red100),
+                              minimumSize: const Size.fromHeight(38),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: busy ? null : onReject,
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            label: const Text('Reject'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _K.emerald600,
+                              minimumSize: const Size.fromHeight(38),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: busy ? null : onApprove,
+                            icon: const Icon(Icons.check_rounded, size: 16),
+                            label: const Text('Approve'),
+                          ),
+                        ),
+                        if (r.status != 'PENDING') ...[
+                          const SizedBox(width: 6),
+                          _ActionIcon(
+                            icon: Icons.undo_rounded,
+                            tone: _gray,
+                            tooltip: 'Back to pending',
+                            size: 38,
+                            onTap: busy ? null : onReset,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1212,7 +1248,7 @@ class _DayRow extends StatelessWidget {
 }
 
 class _ActionIcon extends StatelessWidget {
-  const _ActionIcon({required this.icon, required this.tone, required this.tooltip, required this.onTap, this.size = 30});
+  const _ActionIcon({required this.icon, required this.tone, required this.tooltip, required this.onTap, this.size = 32});
 
   final IconData icon;
   final _Tone tone;
@@ -1225,10 +1261,7 @@ class _ActionIcon extends StatelessWidget {
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: tone.border));
     return Tooltip(
       message: tooltip,
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        child: Opacity(
+      child: Opacity(
         opacity: onTap == null ? 0.45 : 1,
         child: Material(
           color: tone.bg,
@@ -1238,7 +1271,6 @@ class _ActionIcon extends StatelessWidget {
             onTap: onTap,
             child: SizedBox(width: size, height: size, child: Icon(icon, size: 16, color: tone.fg)),
           ),
-        ),
         ),
       ),
     );
@@ -1266,9 +1298,8 @@ class _SelectionBar extends StatelessWidget {
           backgroundColor: c,
           disabledBackgroundColor: c.withValues(alpha: 0.4),
           disabledForegroundColor: Colors.white70,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          minimumSize: const Size(0, 30),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          minimumSize: const Size(0, 34),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         );
@@ -1278,7 +1309,7 @@ class _SelectionBar extends StatelessWidget {
       child: Container(
         width: double.infinity,
         color: _K.gray900,
-        padding: const EdgeInsets.fromLTRB(12, 5, 10, 5),
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
         child: Wrap(
           spacing: 8,
           runSpacing: 6,
@@ -1334,7 +1365,7 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = _statusStyle(status);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: style.bg,
         borderRadius: BorderRadius.circular(6),
@@ -1342,7 +1373,7 @@ class _StatusBadge extends StatelessWidget {
       ),
       child: Text(
         _statusLabel(status),
-        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: style.fg),
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: style.fg),
       ),
     );
   }
@@ -1367,26 +1398,26 @@ class _Stat extends StatelessWidget {
       excludeSemantics: true,
       child: _Surface(
         onTap: onTap,
-        padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+        padding: const EdgeInsets.all(14),
         child: Row(
           children: [
-            _IconBox(icon: icon, tone: tone, size: 30),
-            const SizedBox(width: 10),
+            _IconBox(icon: icon, tone: tone, size: 36),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _T.label),
+                  const SizedBox(height: 2),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
                       value,
                       style: TextStyle(
-                        fontSize: 19,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        height: 1.2,
+                        height: 1.15,
                         color: tone == _gray ? _K.gray900 : tone.fg,
                         fontFeatures: _T.tabular,
                       ),
@@ -1423,13 +1454,13 @@ class _TabChip extends StatelessWidget {
           customBorder: shape,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   label,
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: selected ? Colors.white : _K.gray600),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? Colors.white : _K.gray600),
                 ),
                 if (count != null) ...[
                   const SizedBox(width: 6),
@@ -1475,35 +1506,35 @@ class _PageSkeleton extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, c) {
                 final sm = c.maxWidth >= 640;
-                final md = c.maxWidth >= 768;
+                final lg = c.maxWidth >= 1024;
                 return ListView(
                   physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.all(sm ? 20 : 12),
+                  padding: EdgeInsets.all(sm ? 24 : 16),
                   children: [
                     const Row(
                       children: [
-                        _Bone(width: 36, height: 36, radius: 10),
-                        SizedBox(width: 10),
+                        _Bone(width: 44, height: 44, radius: 13),
+                        SizedBox(width: 12),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _Bone(width: 170, height: 16),
-                            SizedBox(height: 6),
-                            _Bone(width: 220, height: 10),
+                            _Bone(width: 190, height: 18),
+                            SizedBox(height: 8),
+                            _Bone(width: 240, height: 12),
                           ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 20),
                     _Grid(
-                      columns: md ? 4 : 2,
-                      gap: 10,
-                      children: [for (var i = 0; i < 4; i++) const _Bone(height: 52)],
+                      columns: lg ? 4 : 2,
+                      gap: 12,
+                      children: [for (var i = 0; i < 4; i++) const _Bone(height: 66)],
                     ),
-                    const SizedBox(height: 12),
-                    _Bone(height: sm ? 60 : 100),
-                    const SizedBox(height: 12),
-                    const _Bone(height: 340),
+                    const SizedBox(height: 16),
+                    const _Bone(height: 80),
+                    const SizedBox(height: 16),
+                    const _Bone(height: 360),
                   ],
                 );
               },
@@ -1541,19 +1572,34 @@ InputDecoration _inputDecoration({String? hint, IconData? icon, Widget? suffix})
       );
   return InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(fontSize: 13, color: _K.gray400),
-    prefixIcon: icon == null ? null : Icon(icon, size: 15, color: _K.gray500),
-    prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 20),
+    hintStyle: const TextStyle(fontSize: 14, color: _K.gray400),
+    prefixIcon: icon == null ? null : Icon(icon, size: 16, color: _K.gray500),
+    prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 20),
     suffixIcon: suffix,
     suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 20),
     filled: true,
     fillColor: _K.gray50,
     isDense: true,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     border: border(_K.gray200),
     enabledBorder: border(_K.gray200),
     focusedBorder: border(_K.indigo500, 1.5),
   );
+}
+
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [Text(label, style: _T.label), const SizedBox(height: 6), child],
+    );
+  }
 }
 
 /// White card with a hairline border; optionally tappable.
@@ -1600,8 +1646,8 @@ class _CardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _IconBox(icon: icon, tone: tone, size: 28),
-        const SizedBox(width: 8),
+        _IconBox(icon: icon, tone: tone, size: 32),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1610,13 +1656,15 @@ class _CardHeader extends StatelessWidget {
                 header: true,
                 child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _T.title),
               ),
-              if (subtitle != null)
+              if (subtitle != null) ...[
+                const SizedBox(height: 1),
                 Text(
                   subtitle!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: _K.gray500, fontFeatures: _T.tabular),
+                  style: const TextStyle(fontSize: 12, color: _K.gray500, fontFeatures: _T.tabular),
                 ),
+              ],
             ],
           ),
         ),
@@ -1670,7 +1718,6 @@ class _MiniChip extends StatelessWidget {
   }
 }
 
-/// Single-row empty state: icon, title, message and an optional action.
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
     required this.icon,
@@ -1690,32 +1737,35 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
       decoration: BoxDecoration(
         color: success ? _K.emerald50.withValues(alpha: 0.5) : _K.gray50,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: success ? _K.emerald200 : _K.gray200),
       ),
-      child: Row(
+      child: Column(
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(color: success ? _K.emerald100 : _K.gray100, shape: BoxShape.circle),
-            child: Icon(icon, size: 16, color: success ? _K.emerald600 : _K.gray400),
+            child: Icon(icon, size: 20, color: success ? _K.emerald600 : _K.gray400),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _K.gray700)),
-                if (message != null)
-                  Text(message!, style: const TextStyle(fontSize: 11.5, height: 1.35, color: _K.gray500)),
-              ],
+          const SizedBox(height: 10),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _K.gray700),
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, height: 1.4, color: _K.gray500),
             ),
-          ),
-          if (action != null) ...[const SizedBox(width: 8), action!],
+          ],
+          if (action != null) ...[const SizedBox(height: 8), action!],
         ],
       ),
     );
@@ -1743,10 +1793,10 @@ class _Banner extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Container(
-        padding: EdgeInsets.fromLTRB(12, 7, hasAction ? 4 : 12, 7),
+        padding: EdgeInsets.fromLTRB(12, 10, hasAction ? 4 : 12, 10),
         decoration: BoxDecoration(
           color: tone.bg,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: tone.border),
         ),
         child: Row(
@@ -1754,12 +1804,12 @@ class _Banner extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 1),
-              child: Icon(icon, size: 16, color: tone.fg),
+              child: Icon(icon, size: 18, color: tone.fg),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
               child: DefaultTextStyle.merge(
-                style: TextStyle(fontSize: 12.5, height: 1.4, color: tone.fg),
+                style: TextStyle(fontSize: 13, height: 1.45, color: tone.fg),
                 child: child,
               ),
             ),

@@ -23,6 +23,11 @@ String apiError(Object err, String fallback) {
     if (data is Map) {
       final message = data['detail'] ?? data['error'];
       if (message is String && message.isNotEmpty) return message;
+      // Field errors ({"new_password": ["..."]}): the first message.
+      for (final v in data.values) {
+        final first = v is List && v.isNotEmpty ? v.first : v;
+        if (first is String && first.isNotEmpty) return first;
+      }
     }
   }
   return fallback;

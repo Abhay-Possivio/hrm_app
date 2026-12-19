@@ -203,10 +203,28 @@ class _EmployeeSalaryTabState extends State<EmployeeSalaryTab> {
         'leave_opening_date': orNull(_openingDate),
       });
       if (!mounted) return;
-      showToast(context, 'Payment details saved');
+      showToast(
+          context,
+          d.bankChange == 'PENDING'
+              ? 'Saved. The new bank details wait for another payroll user to approve them.'
+              : 'Payment details saved');
       setState(() => _apply(d));
     } catch (e) {
       if (mounted) showToast(context, apiError(e, 'Could not save'), error: true);
+    } finally {
+      if (mounted) setState(() => _savingProfile = false);
+    }
+  }
+
+  Future<void> _decideBank(String action) async {
+    setState(() => _savingProfile = true);
+    try {
+      final d = await payrollService.decideBankChange(widget.employeeId, action);
+      if (!mounted) return;
+      showToast(context, action == 'approve' ? 'Bank change approved' : 'Bank change rejected');
+      setState(() => _apply(d));
+    } catch (e) {
+      if (mounted) showToast(context, apiError(e, 'Could not decide the bank change'), error: true);
     } finally {
       if (mounted) setState(() => _savingProfile = false);
     }
@@ -515,6 +533,75 @@ class _EmployeeSalaryTabState extends State<EmployeeSalaryTab> {
 
   // ── Payment and social insurance ──
 
+  /// A bank change waiting for a second payroll user.
+  Widget _pendingBank(PendingBankChange b) {
+    const amber50 = Color(0xFFFFFBEB);
+    const amber200 = Color(0xFFFDE68A);
+    const amber600 = Color(0xFFD97706);
+    const amber900 = Color(0xFF78350F);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: amber50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: amber200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(
+              style: const TextStyle(fontSize: 13, height: 1.45, color: amber900),
+              children: [
+                const TextSpan(text: 'Bank change waiting for approval', style: TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(text: ' (asked by ${b.requestedBy}): '),
+                if (b.paymentMethod == 'BANK') ...[
+                  const TextSpan(text: 'bank transfer to '),
+                  TextSpan(
+                      text: b.bankName.isEmpty ? 'bank' : b.bankName,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const TextSpan(text: ', IBAN '),
+                  TextSpan(
+                      text: b.ibanMasked.isEmpty ? '-' : b.ibanMasked,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'monospace')),
+                ] else
+                  TextSpan(text: 'paid by ${b.paymentMethod.toLowerCase()}'),
+                const TextSpan(
+                    text: '. Salaries keep going to the current account until another payroll user approves it.'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: amber600,
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                onPressed: _savingProfile ? null : () => _decideBank('approve'),
+                child: const Text('Approve', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: amber900,
+                  side: const BorderSide(color: amber200),
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                onPressed: _savingProfile ? null : () => _decideBank('reject'),
+                child: const Text('Reject', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _paymentCard(EmployeePayroll d) {
     final schemes = [for (final s in _schemes) if (s.country == d.country) s];
     final ibanProblem = d.profile.ibanProblem.isNotEmpty && _iban.text.trim().toUpperCase() == d.profile.iban;
@@ -526,6 +613,10 @@ class _EmployeeSalaryTabState extends State<EmployeeSalaryTab> {
         const Text('Payment and social insurance',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _K.gray900)),
         const SizedBox(height: 12),
+        if (d.pendingBank != null) ...[
+          _pendingBank(d.pendingBank!),
+          gap,
+        ],
         LabeledSelect<String>(
           label: 'Paid by',
           value: _method,

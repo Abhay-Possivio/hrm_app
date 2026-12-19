@@ -27,6 +27,7 @@ class WorkLocation {
     required this.latitude,
     required this.longitude,
     required this.radiusM,
+    this.isActive = true,
   });
 
   final int id;
@@ -38,6 +39,9 @@ class WorkLocation {
   /// This employee's effective radius.
   final int radiusM;
 
+  /// A switched-off location cannot be used for punching.
+  final bool isActive;
+
   factory WorkLocation.fromJson(Map<String, dynamic> j) => WorkLocation(
         id: _int(j['id']),
         name: _str(j['name']),
@@ -45,6 +49,7 @@ class WorkLocation {
         latitude: _double(j['latitude']),
         longitude: _double(j['longitude']),
         radiusM: _int(j['radius_m'], 100),
+        isActive: j['is_active'] != false,
       );
 }
 
@@ -94,6 +99,8 @@ class MobileConfig {
     required this.employeeCode,
     required this.mode,
     required this.locations,
+    this.inLocation,
+    this.outLocation,
     required this.zoneAppliesTo,
     required this.maxAccuracyM,
     required this.earliestClockIn,
@@ -115,6 +122,12 @@ class MobileConfig {
   /// ZONE (only at work locations) or ANYWHERE.
   final String mode;
   final List<WorkLocation> locations;
+
+  /// Anywhere mode only: the day's first clock-in must be here (null = anywhere).
+  final WorkLocation? inLocation;
+
+  /// Anywhere mode only: clock-outs must be here (null = anywhere).
+  final WorkLocation? outLocation;
 
   /// BOTH or IN_ONLY (clock-out allowed anywhere).
   final String zoneAppliesTo;
@@ -140,6 +153,8 @@ class MobileConfig {
       employeeCode: _str(emp['employee_code']),
       mode: _str(j['mode']).isEmpty ? 'ZONE' : _str(j['mode']),
       locations: [for (final l in _list(j['locations'])) WorkLocation.fromJson(l)],
+      inLocation: j['in_location'] is Map ? WorkLocation.fromJson(_map(j['in_location'])) : null,
+      outLocation: j['out_location'] is Map ? WorkLocation.fromJson(_map(j['out_location'])) : null,
       zoneAppliesTo: _str(j['zone_applies_to']).isEmpty ? 'BOTH' : _str(j['zone_applies_to']),
       maxAccuracyM: _int(j['max_accuracy_m'], 100),
       earliestClockIn: _strOrNull(j['earliest_clock_in']),
@@ -333,14 +348,16 @@ class MyRoute {
   factory MyRoute.fromJson(Map<String, dynamic> j) => MyRoute(
         date: _str(j['date']),
         points: [
+          // Rough readings (weak GPS, saved before the server filtered them) would draw jumps of kilometres.
           for (final p in _list(j['points']))
-            RoutePoint(
-              t: _str(p['t']),
-              lat: _double(p['lat']),
-              lng: _double(p['lng']),
-              accuracyM: _intOrNull(p['accuracy_m']),
-              battery: _intOrNull(p['battery']),
-            ),
+            if (p['rough'] != true)
+              RoutePoint(
+                t: _str(p['t']),
+                lat: _double(p['lat']),
+                lng: _double(p['lng']),
+                accuracyM: _intOrNull(p['accuracy_m']),
+                battery: _intOrNull(p['battery']),
+              ),
         ],
         punches: [
           for (final p in _list(j['punches']))

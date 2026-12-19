@@ -1,6 +1,6 @@
 // Port of features/admin/users/UserManagementPage.tsx ("Access Control",
 // company admins only): staff accounts with their role and branch scope,
-// provisioning new staff, editing branch access, and suspend / restore.
+// provisioning new staff, editing branch access, setting a staff password, and suspend / restore.
 //
 // Compact layout:
 //   Header (one line): icon · Access Control · subtitle · Provision Staff
@@ -11,7 +11,11 @@
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import 'package:hrm_app/app/session.dart';
+import 'package:hrm_app/auth/auth_store.dart';
+import 'package:hrm_app/components/auth/change_password.dart';
 import 'package:hrm_app/services/branch_service.dart';
 import 'package:hrm_app/services/tenantuser_service.dart';
 import 'package:hrm_app/utils/toast.dart';
@@ -82,6 +86,7 @@ const _cardRadius = 14.0;
 const _divider = Divider(height: 1, thickness: 1, color: _K.gray100);
 
 String _roleName(TenantUser u) {
+  if (u.isPrimaryAdmin) return 'Main admin';
   if (u.isCompanyAdmin) return 'Admin';
   if (u.role.isEmpty) return 'Staff';
   for (final (code, name) in _roles) {
@@ -198,6 +203,16 @@ class _AccessControlPageState extends State<AccessControlPage> {
     } catch (_) {
       if (mounted) showToast(context, 'Action failed.', error: true);
     }
+  }
+
+  /// Password reset by email is off: the company admin sets a new password for a staff login.
+  Future<void> _setPassword(TenantUser u) async {
+    final ok = await showSetPasswordSheet(
+      context,
+      who: u.username,
+      onSave: (pw) => tenantUserService.setPassword(u.id, pw),
+    );
+    if (ok && mounted) showToast(context, 'Password updated.');
   }
 
   /// Payroll access switches on an HR user's row.
@@ -344,6 +359,7 @@ class _AccessControlPageState extends State<AccessControlPage> {
   // ── Staff list ──
 
   Widget _staffCard({required bool table}) {
+    final me = context.watch<AuthStore>().user ?? const <String, dynamic>{};
     final admins = _users.where((u) => u.isCompanyAdmin).length;
     final suspended = _users.where((u) => u.isSuspended).length;
 
@@ -366,9 +382,11 @@ class _AccessControlPageState extends State<AccessControlPage> {
             if (i > 0) _divider,
             _UserRow(
               user: _users[i],
+              me: me,
               table: table,
               onEditBranches: () => _editBranches(_users[i]),
               onToggleSuspend: () => _toggleSuspend(_users[i]),
+              onSetPassword: () => _setPassword(_users[i]),
               onPayroll: (v) => _setPayroll(_users[i], payroll: v),
               onPayrollSettings: (v) => _setPayroll(_users[i], settings: v),
             ),
@@ -446,7 +464,7 @@ class _AccessControlPageState extends State<AccessControlPage> {
                 role: const Text('Role', style: _T.columnHead),
                 status: const Text('Status', style: _T.columnHead),
                 scope: const Text('Branch scope', style: _T.columnHead),
-                payroll: const Text('Payroll', style: _T.columnHead),
+                payroll: me.payrollModule ? const Text('Payroll', style: _T.columnHead) : const SizedBox.shrink(),
                 actions: const SizedBox.shrink(),
               ),
             ),
@@ -483,7 +501,7 @@ Widget _tableRow({
       const SizedBox(width: 10),
       Expanded(flex: 3, child: payroll),
       const SizedBox(width: 6),
-      SizedBox(width: 124, child: Align(alignment: Alignment.centerRight, child: actions)),
+      SizedBox(width: 156, child: Align(alignment: Alignment.centerRight, child: actions)),
     ],
   );
 }
@@ -491,17 +509,23 @@ Widget _tableRow({
 class _UserRow extends StatelessWidget {
   const _UserRow({
     required this.user,
+    required this.me,
     required this.table,
     required this.onEditBranches,
     required this.onToggleSuspend,
+    required this.onSetPassword,
     required this.onPayroll,
     required this.onPayrollSettings,
   });
 
   final TenantUser user;
+
+  /// The signed-in admin (main admin rules, payroll plan).
+  final Map<String, dynamic> me;
   final bool table;
   final VoidCallback onEditBranches;
   final VoidCallback onToggleSuspend;
+  final VoidCallback onSetPassword;
   final ValueChanged<bool> onPayroll;
   final ValueChanged<bool> onPayrollSettings;
 
@@ -509,7 +533,13 @@ class _UserRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final u = user;
     final admin = u.isCompanyAdmin;
-    final showPayroll = u.role == 'HR' && !admin; // company admins always have it
+    // Payroll access: HR users only (company admins always have it), and only with the payroll plan.
+    final showPayroll = me.payrollModule && u.role == 'HR' && !admin;
+    final isMe = '${me['id']}' == '${u.id}';
+    // The main admin cannot be suspended; only the main admin can suspend another admin.
+    final canSuspend = !u.isPrimaryAdmin && !isMe && (!admin || me.isPrimaryAdmin);
+    // Admin passwords are reset by support; your own under My Account.
+    final canSetPassword = !admin && !isMe;
 
     final avatar = Container(
       width: 32,
@@ -593,7 +623,9 @@ class _UserRow extends StatelessWidget {
                 ),
             ],
           )
-        : Text(
+        : !me.payrollModule
+            ? const SizedBox.shrink()
+            : Text(
             admin ? 'Full access' : '—',
             style: TextStyle(fontSize: 11.5, color: admin ? _K.purple600 : _K.gray300),
           );
@@ -628,11 +660,23 @@ class _UserRow extends StatelessWidget {
       ),
     );
 
+    final passwordButton = canSetPassword
+        ? IconButton(
+            tooltip: 'Set a new password for ${u.username}',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+            onPressed: onSetPassword,
+            icon: const Icon(Icons.key_outlined, size: 16, color: _K.gray400),
+          )
+        : null;
+
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (editButton != null) ...[editButton, const SizedBox(width: 4)],
-        suspendButton,
+        if (editButton != null) ...[editButton, const SizedBox(width: 2)],
+        if (passwordButton != null) ...[passwordButton, const SizedBox(width: 4)],
+        if (canSuspend) suspendButton,
       ],
     );
 

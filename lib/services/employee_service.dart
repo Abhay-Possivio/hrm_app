@@ -2,6 +2,7 @@
 
 import 'package:hrm_app/api/api_client.dart';
 import 'package:hrm_app/services/mobileadmin_service.dart';
+import 'package:hrm_app/services/portal_logins.dart';
 
 int _int(dynamic v) => v is num ? v.round() : int.tryParse('$v') ?? 0;
 int? _intOrNull(dynamic v) => v == null ? null : (v is num ? v.round() : int.tryParse('$v'));
@@ -214,6 +215,7 @@ class EmployeeService {
 
   Future<Map<String, dynamic>> createEmployee(Map<String, dynamic> data) async {
     final res = await api.post('/core/employees/admin/', data: data);
+    announcePortalLogins(res.data);
     return _map(res.data);
   }
 
@@ -226,6 +228,7 @@ class EmployeeService {
 
   Future<Map<String, dynamic>> updateEmployee(Object id, Map<String, dynamic> data) async {
     final res = await api.put('/core/employees/admin/$id/', data: data);
+    announcePortalLogins(res.data);
     return _map(res.data);
   }
 

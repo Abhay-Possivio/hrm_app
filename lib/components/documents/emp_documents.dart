@@ -3,6 +3,7 @@
 // and scans) for HR and admins. ExpiryBadge is shared with the Documents page
 // and My Documents.
 
+import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -329,7 +330,18 @@ class _DocumentSheetState extends State<_DocumentSheet> {
       showToast(context, 'Document saved');
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) showToast(context, apiError(e, 'Could not save the document'), error: true);
+      // No answer at all with a file attached: the web server refused the upload size before the app saw it.
+      final noReply = _file != null && e is DioException && e.response == null &&
+          e.type != DioExceptionType.connectionError && e.type != DioExceptionType.connectionTimeout;
+      if (mounted) {
+        showToast(
+          context,
+          noReply
+              ? 'The server refused the file (it may be too large). Try a smaller scan, or ask support to raise the upload limit.'
+              : apiError(e, 'Could not save the document'),
+          error: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
